@@ -293,7 +293,8 @@ const iso=d=>d.toLocaleDateString("sv-SE");
 const comprimiImg=(f,MAX,lato0=1800)=>new Promise((ok,ko)=>{const u=URL.createObjectURL(f),im=new Image();
   im.onload=()=>{URL.revokeObjectURL(u);let lato=lato0,q=.78;for(let i=0;i<10;i++){const k=Math.min(1,lato/Math.max(im.width,im.height)),cv=document.createElement("canvas");cv.width=Math.max(1,Math.round(im.width*k));cv.height=Math.max(1,Math.round(im.height*k));const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);const out=cv.toDataURL("image/jpeg",q);if(out.length<=MAX)return ok(out);if(q>.55)q-=.08;else lato=Math.round(lato*.8)}ko(new Error("immagine troppo grande"))};
   im.onerror=()=>{URL.revokeObjectURL(u);ko(new Error("formato non supportato (per i PDF usa uno screenshot)"))};im.src=u});
-let FOTO=[];
+let FOTO=[],ISA={};
+const isaG=(id,g)=>id==="isabela"&&ISA.attiva?"29–30 aprile":g;
 
 function conto(){
   const oggi=new Date(),p=new Date("2027-04-23T00:00"),f=new Date("2027-05-03T23:59");
@@ -305,7 +306,10 @@ function render(){
   if(!dati.length){L.className="vuoto";L.innerHTML='<p>Nessun giorno salvato.</p><button id="seed">Carica l\'itinerario iniziale</button>';$("seed").onclick=seed;return}
   L.className="";const oggi=iso(new Date());
   const vecchio=dati.some(g=>g.data==="2027-04-24"&&/telef/i.test(g.titolo||""));
-  L.innerHTML=(vecchio?`<div class="blk r" style="margin:14px 0;padding:10px 0 10px 14px;border-left:3px solid var(--red)"><p style="margin:0 0 6px"><b>Itinerario ottimizzato disponibile</b></p><p class="m" style="margin:0 0 10px;color:var(--mute);font-size:.9rem">Otavalo il sabato 24 (giorno di mercato), Centro Storico il 25, TelefériQo il 26 dopo l'acclimatamento, El Chato sulla strada da Baltra il 27, Tortuga Bay e Las Grietas il 30 come giorno di riserva, voli di rientro più comodi il 1° maggio. Sostituisce titolo e programma di questi 6 giorni; alloggio, trasporti e note restano.</p><button type="button" data-ottimizza>Applica l'itinerario ottimizzato</button></div>`:"")+"<ol>"+dati.map(g=>{
+  L.innerHTML=(vecchio?`<div class="blk r" style="margin:14px 0;padding:10px 0 10px 14px;border-left:3px solid var(--red)"><p style="margin:0 0 6px"><b>Itinerario ottimizzato disponibile</b></p><p class="m" style="margin:0 0 10px;color:var(--mute);font-size:.9rem">Otavalo il sabato 24 (giorno di mercato), Centro Storico il 25, TelefériQo il 26 dopo l'acclimatamento, El Chato sulla strada da Baltra il 27, Tortuga Bay e Las Grietas il 30 come giorno di riserva, voli di rientro più comodi il 1° maggio. Sostituisce titolo e programma di questi 6 giorni; alloggio, trasporti e note restano.</p><button type="button" data-ottimizza>Applica l'itinerario ottimizzato</button></div>`:"")+`<div class="blk r" style="margin:14px 0;padding:10px 0 10px 14px;border-left:3px solid var(--blue)">${ISA.attiva
+  ?`<p style="margin:0 0 6px"><b>Isabela inserita: una notte, 29–30 aprile</b></p><p class="m" style="margin:0 0 10px;color:var(--mute);font-size:.9rem">Bartolomé e Tortuga Bay sono tolti dal programma. Togliendo Isabela torna tutto come prima; le schede aggiunte per Isabela (albergo, traghetti, escursione) vengono eliminate.</p><button type="button" data-isa="0">Togli Isabela</button>`
+  :`<p style="margin:0 0 6px"><b>Isabela, una notte (29–30 aprile)</b></p><p class="m" style="margin:0 0 10px;color:var(--mute);font-size:.9rem">Traghetto il 29 alle 7:00, notte a Puerto Villamil, rientro il 30 alle 15:00. Sostituisce Bartolomé (29) e Tortuga Bay con Las Grietas (30). Si può togliere quando vuoi.</p><button type="button" data-isa="1">Inserisci Isabela</button>`}</div>`
+  +"<ol>"+dati.map(g=>{
     const dt=new Date(g.data+"T12:00");
     const gs=dt.toLocaleDateString("it-IT",{weekday:"short"}),m=dt.toLocaleDateString("it-IT",{month:"short"});
     return `<li class="${g.data===oggi?"oggi":""}"><div class="d"><b>${dt.getDate()}</b>${gs} ${m}</div>
@@ -340,6 +344,42 @@ onSnapshot(col,{includeMetadataChanges:true},s=>{
   offline=s.metadata.fromCache;aggStato();
 },e=>{$("lista").className="vuoto";$("lista").textContent="Errore di accesso ai dati: "+e.code});
 
+// Isabela: una notte il 29 aprile, attivabile e reversibile (stato e copia dei dati sostituiti in impostazioni/isabela)
+const ISA_GL={"2027-04-29":["isabela"],"2027-04-30":["isabela"]};
+const ISA_G={"2027-04-29":["Isabela: Tintoreras e Concha de Perla","Traghetto alle 7:00 dal molo di Puerto Ayora (al traghetto si arriva con il taxi d'acqua, circa 1 $): arrivo a Puerto Villamil verso le 9:00–9:30. La traversata dura circa 2 ore e può essere mossa: utili le pastiglie contro il mal di mare. Escursione a Las Tintoreras (squali pinna bianca nel canale, pinguini, iguane marine), snorkeling a Concha de Perla, tramonto sulla spiaggia di Puerto Villamil. Notte a Isabela."],
+ "2027-04-30":["Isabela e rientro a Puerto Ayora","Mattina: lagune dei fenicotteri e centro di allevamento delle tartarughe giganti, lungo un sentiero facile dal paese. Pranzo a Puerto Villamil, traghetto alle 15:00 (al molo almeno 30 minuti prima), arrivo a Puerto Ayora verso le 17:00–17:30. Sera libera a Puerto Ayora."]};
+const isaDoc=()=>doc(db,"viaggi",CODE,"impostazioni","isabela"),VC=n=>collection(db,"viaggi",CODE,n);
+onSnapshot(isaDoc(),s=>{ISA=s.exists()?s.data():{};
+  if($("lista").contains(document.activeElement)&&document.activeElement.matches("input:not([type=checkbox]),textarea"))sporco=true;else render();renderOggi()},()=>{});
+async function attivaIsabela(){
+  if(ISA.attiva)return;
+  const w=writeBatch(db),bk={attiva:true,giorni:{},hotel:null,salvati:[]};
+  (STORE.giorni||[]).filter(g=>ISA_G[g.data]).forEach(g=>{bk.giorni[g.id]={titolo:g.titolo||"",attivita:g.attivita||"",alloggio:g.alloggio||""};
+    w.set(doc(col,g.id),{titolo:ISA_G[g.data][0],attivita:ISA_G[g.data][1],...(g.data==="2027-04-29"?{alloggio:"Isabela (Puerto Villamil)"}:{})},{merge:true})});
+  const h=(STORE.alberghi||[]).find(a=>!/^isa-/.test(a.id)&&/ayora|santa cruz/i.test(a.localita||"")&&a.checkin&&a.checkout&&a.checkin<="2027-04-29"&&a.checkout>"2027-04-29");
+  if(h){bk.hotel={id:h.id,checkout:h.checkout};w.set(doc(VC("alberghi"),h.id),{checkout:"2027-04-29"},{merge:true});
+    if(h.checkout>"2027-04-30")w.set(doc(VC("alberghi"),"isa-ayora2"),{nome:h.nome||"",localita:h.localita||"",indirizzo:h.indirizzo||"",checkin:"2027-04-30",checkout:h.checkout,codice:h.codice||"",telefono:h.telefono||"",stato:h.stato||"",note:"Seconda parte del soggiorno, dopo la notte a Isabela: chiedi all'albergo di dividere la prenotazione e se può tenervi i bagagli."})}
+  w.set(doc(VC("alberghi"),"isa-hotel"),{nome:"",localita:"Isabela (Puerto Villamil)",indirizzo:"",checkin:"2027-04-29",checkout:"2027-04-30",codice:"",telefono:"",stato:"Da prenotare",note:"Una notte, vicino al paese e al molo."});
+  for(const n of ["prenotazioni","costi"])(STORE[n]||[]).filter(x=>/bartolom/i.test(x.cosa||x.voce||"")).forEach(x=>{const {id,...d}=x;bk.salvati.push({n,id,d});w.delete(doc(VC(n),id))});
+  [["isa-tr1",{cosa:"Traghetto Puerto Ayora → Isabela",tipo:"Traghetto",data:"2027-04-29",ora:"07:00",ritrovo:"Molo di Puerto Ayora",note:"Circa 2 ore, a volte mossa. Al traghetto si arriva con il taxi d'acqua (circa 1 $). Orario e prezzo da verificare al momento della prenotazione."}],
+   ["isa-tint",{cosa:"Las Tintoreras",tipo:"Escursione",data:"2027-04-29",ritrovo:"Puerto Villamil",note:"Escursione guidata in barca e a piedi: squali pinna bianca, pinguini, iguane marine, spesso con snorkeling. Si prenota di solito a Puerto Villamil o tramite l'albergo."}],
+   ["isa-tr2",{cosa:"Traghetto Isabela → Puerto Ayora",tipo:"Traghetto",data:"2027-04-30",ora:"15:00",ritrovo:"Molo di Puerto Villamil",note:"Arrivo a Puerto Ayora verso le 17:00–17:30. Orario e prezzo da verificare."}]]
+   .forEach(([id,x])=>w.set(doc(VC("prenotazioni"),id),{operatore:"",telefono:"",codice:"",pagamento:"",stato:"Da prenotare",...x}));
+  w.set(doc(VC("costi"),"isa-traghetti"),{voce:"Traghetti Santa Cruz ⇄ Isabela (2 persone, andata e ritorno)",importo:"",valuta:"USD",data:"2027-04-29",pagato:false,contanti:false,note:"Prezzo da verificare. Verifica anche se a Isabela c'è una tassa di sbarco da pagare in contanti."});
+  w.set(doc(VC("costi"),"isa-hotel"),{voce:"Albergo a Isabela (1 notte)",importo:"",valuta:"USD",data:"2027-04-29",pagato:false,contanti:false,note:""});
+  w.set(isaDoc(),bk);await w.commit()}
+async function disattivaIsabela(){
+  const w=writeBatch(db),bk=ISA;
+  for(const [id,x] of Object.entries(bk.giorni||{}))w.set(doc(col,id),x,{merge:true});
+  if(bk.hotel)w.set(doc(VC("alberghi"),bk.hotel.id),{checkout:bk.hotel.checkout},{merge:true});
+  ["isa-hotel","isa-ayora2"].forEach(id=>w.delete(doc(VC("alberghi"),id)));
+  ["isa-tr1","isa-tint","isa-tr2"].forEach(id=>w.delete(doc(VC("prenotazioni"),id)));
+  ["isa-traghetti","isa-hotel"].forEach(id=>w.delete(doc(VC("costi"),id)));
+  (bk.salvati||[]).forEach(({n,id,d})=>w.set(doc(VC(n),id),d));
+  w.set(isaDoc(),{attiva:false});await w.commit()}
+$("lista").addEventListener("click",async e=>{const b=e.target.closest("[data-isa]");if(!b)return;const on=b.dataset.isa==="1";
+  if(!confirm(on?"Inserire Isabela? Cambia il programma del 29 e del 30 aprile, l'albergo di Puerto Ayora viene diviso in due soggiorni, Bartolomé viene tolto e si aggiungono albergo, traghetti ed escursione a Isabela. Puoi tornare indietro quando vuoi.":"Togliere Isabela e tornare al programma precedente? Le schede aggiunte per Isabela (albergo, traghetti, escursione, costi) verranno eliminate, anche se le hai compilate."))return;
+  b.disabled=true;try{await (on?attivaIsabela():disattivaIsabela())}catch(x){alert("Non riuscito: "+(x.code||x.message));b.disabled=false}});
 const fmt=d=>d?d.slice(8)+"/"+d.slice(5,7):"";
 const CAMBIO={};try{Object.assign(CAMBIO,JSON.parse(localStorage.getItem("cambio")||"{}"))}catch(e){}
 const salvaCambio=()=>{try{localStorage.setItem("cambio",JSON.stringify(CAMBIO))}catch(e){}SEZ.costi.draw?.();renderOggi()};
@@ -554,7 +594,7 @@ function rapidi(d){
 const GR=["Mammiferi", "Rettili", "Uccelli", "Mare", "Piante"],LN={"ayora": "Puerto Ayora", "tortuga": "Tortuga Bay", "seymour": "Seymour Norte", "bartolome": "Bartolomé", "altopiano": "Altopiano di Santa Cruz", "isabela": "Isabela", "grietas": "Las Grietas", "garrapatero": "El Garrapatero"},GL={"2027-04-27": ["ayora", "altopiano"], "2027-04-28": ["seymour"], "2027-04-29": ["bartolome"], "2027-04-30": ["tortuga", "grietas"], "2027-05-01": ["ayora"]};
 const SP=[["leone", "🦭", "Leone marino delle Galápagos", 0, "Dorme sulle spiagge e sui moli; curioso e rumoroso, va osservato a distanza.", ["ayora", "tortuga", "seymour", "bartolome", "isabela"]], ["otaria", "🦭", "Otaria orsina delle Galápagos", 0, "Più piccola e rara del leone marino, vive su coste rocciose.", []], ["delfino", "🐬", "Delfino tursiope", 0, "A volte accompagna le barche durante le traversate.", ["seymour", "bartolome"]], ["tartaruga", "🐢", "Tartaruga gigante", 1, "Simbolo dell'arcipelago: vive libera nell'altopiano e in allevamento alla Stazione Darwin.", ["altopiano", "ayora", "isabela"]], ["iguanamarina", "🦎", "Iguana marina", 1, "L'unica iguana al mondo che si nutre in mare; prende il sole sulle rocce di lava.", ["tortuga", "ayora", "isabela", "grietas"]], ["iguanaterr", "🦎", "Iguana terrestre", 1, "Gialla e vistosa, mangia cactus; a Seymour Norte è stata reintrodotta.", ["seymour"]], ["tartmarina", "🐢", "Tartaruga marina verde", 1, "Si incontra facendo snorkeling in baie e canali.", ["bartolome", "tortuga", "isabela"]], ["lucertola", "🦎", "Lucertola di lava", 1, "Piccola e comune, si vede su rocce e sentieri.", ["tortuga", "seymour", "ayora", "bartolome"]], ["sula", "🐦", "Sula dai piedi azzurri", 2, "Famosa per i piedi azzurri e per il corteggiamento a passi di danza.", ["seymour", "isabela"]], ["pellicano", "🐦", "Pellicano bruno", 2, "Si tuffa in mare dall'alto; frequente ai moli e nei porti.", ["ayora", "tortuga", "isabela"]], ["fregatam", "🦅", "Fregata magnifica", 2, "Il maschio gonfia un sacco rosso per corteggiare le femmine.", ["seymour", "ayora", "bartolome"]], ["fregatas", "🦅", "Fregata maestosa", 2, "Simile alla magnifica ma più grande, con riflessi verdi.", ["seymour"]], ["pinguino", "🐧", "Pinguino delle Galápagos", 2, "L'unico pinguino che vive vicino all'equatore.", ["bartolome", "isabela"]], ["cormorano", "🐦", "Cormorano atterrato", 2, "Non vola; è tipico di Isabela occidentale e Fernandina, quindi raro nel tuo itinerario.", []], ["fringuello", "🐦", "Fringuello di Darwin", 2, "Piccoli uccelli con becchi diversi, simbolo degli studi di Darwin.", ["ayora", "tortuga", "altopiano", "grietas"]], ["tordo", "🐦", "Tordo beffardo delle Galápagos", 2, "Curioso e poco timido, spesso si avvicina ai visitatori.", ["tortuga", "ayora"]], ["pigliamosche", "🐦", "Pigliamosche vermiglio", 2, "Piccolo, con il maschio rosso acceso; vive nell'altopiano umido.", ["altopiano", "ayora"]], ["gabbiano", "🐦", "Gabbiano a coda di rondine", 2, "L'unico gabbiano notturno, con grandi occhi scuri cerchiati di rosso.", ["seymour"]], ["airone", "🐦", "Airone lavico", 2, "Grigio scuro, caccia immobile lungo le coste rocciose.", ["ayora", "tortuga", "isabela"]], ["fenicottero", "🦩", "Fenicottero maggiore", 2, "Vive nelle lagune salmastre, dove cerca cibo filtrando l'acqua.", ["garrapatero", "isabela", "grietas"]], ["civetta", "🦉", "Civetta di campo", 2, "Rapace che caccia anche di giorno, nell'altopiano e nelle zone aperte.", ["altopiano"]], ["pinnabianca", "🦈", "Squalo pinna bianca", 3, "Riposa di giorno in canali e grotte, innocuo per chi lo osserva con rispetto.", ["bartolome", "isabela"]], ["pinnanera", "🦈", "Squalo pinna nera", 3, "Piccolo squalo che si vede nelle lagune di mangrovie.", ["tortuga", "ayora"]], ["razza", "🐟", "Razza aquila", 3, "Nuota con grazia in acque basse e vicino al fondo.", ["bartolome", "isabela"]], ["pesci", "🐠", "Pesci tropicali", 3, "Pesci pappagallo, pesci chirurgo e molti altri sulle scogliere.", ["bartolome", "tortuga", "isabela"]], ["granchio", "🦀", "Granchio rosso delle rocce", 3, "Rosso acceso, popola le rocce di lava vicino al mare.", ["ayora", "tortuga", "bartolome", "seymour", "isabela"]], ["cavalluccio", "🌊", "Cavalluccio marino", 3, "Difficile da notare: si cerca con calma tra le alghe.", ["isabela"]], ["opuntia", "🌵", "Cactus Opuntia gigante", 4, "Cactus alti come alberi, cibo principale di iguane e tartarughe.", ["ayora", "tortuga", "seymour"]], ["scalesia", "🌳", "Foresta di Scalesia", 4, "Albero endemico che forma boschi umidi nell'altopiano.", ["altopiano"]], ["mangrovie", "🌿", "Mangrovie", 4, "Radici nell'acqua salmastra, rifugio di pesci, piccoli squali e uccelli.", ["tortuga", "isabela", "ayora"]]];
 function specieOggi(d){
-  const L=GL[d];if(!L)return"";
+  const L=(ISA.attiva&&ISA_GL[d])||GL[d];if(!L)return"";
   const l=SP.filter(x=>x[5].some(y=>L.includes(y))),v=STORE.specie||{};
   if(!l.length)return"";
   const n=l.filter(x=>!v[x[0]]?.visto).length;
@@ -741,7 +781,7 @@ altopiano:[
 LUOGHI.forEach(l=>{const x=EXTRA2[l.id];if(x){const i=l.s.findIndex(a=>a[0]==="Da verificare");l.s.splice(i<0?l.s.length:i,0,...x)}});
 {
   const el=$("s-luoghi"),c=collection(db,"viaggi",CODE,"luoghi"),note={},op=new Set();let sp=false;
-  const draw=()=>{el.innerHTML='<p class="m" style="margin:16px 0">Testi scritti dalla mia conoscenza generale: prezzi, orari e regole cambiano, controlla le voci "Da verificare" prima di partire.</p>'+LUOGHI.map(l=>`<details class="lu" data-id="${l.id}" ${op.has(l.id)?"open":""}><summary>${l.t}<span class="riga">${l.z} · ${l.g}</span></summary>${l.s.map(([t,r])=>`<h4>${t}</h4><ul>${r.map(x=>`<li>${x}</li>`).join("")}</ul>`).join("")}<p><a class="call" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.q)}" target="_blank" rel="noopener">Apri nella mappa</a></p><label>Le vostre note (orari, prezzi, guida, prenotazioni)<textarea data-id="${l.id}">${esc(note[l.id])}</textarea></label></details>`).join("")};
+  const draw=()=>{el.innerHTML='<p class="m" style="margin:16px 0">Testi scritti dalla mia conoscenza generale: prezzi, orari e regole cambiano, controlla le voci "Da verificare" prima di partire.</p>'+LUOGHI.map(l=>`<details class="lu" data-id="${l.id}" ${op.has(l.id)?"open":""}><summary>${l.t}<span class="riga">${l.z} · ${isaG(l.id,l.g)}</span></summary>${l.s.map(([t,r])=>`<h4>${t}</h4><ul>${r.map(x=>`<li>${x}</li>`).join("")}</ul>`).join("")}<p><a class="call" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.q)}" target="_blank" rel="noopener">Apri nella mappa</a></p><label>Le vostre note (orari, prezzi, guida, prenotazioni)<textarea data-id="${l.id}">${esc(note[l.id])}</textarea></label></details>`).join("")};
   el.addEventListener("toggle",e=>{const id=e.target.dataset?.id;if(id)e.target.open?op.add(id):op.delete(id)},true);
   el.addEventListener("change",e=>{if(e.target.matches("textarea"))setDoc(doc(c,e.target.dataset.id),{note:e.target.value},{merge:true})});
   el.addEventListener("focusout",()=>setTimeout(()=>{if(sp&&!el.contains(document.activeElement)){sp=false;draw()}},50));
@@ -767,7 +807,7 @@ const mostra=()=>caricaL(()=>{
   if(layer)layer.remove();layer=L.layerGroup().addTo(M);
   const pts=PINS.filter(p=>p.a===area);
   pts.forEach(p=>L.circleMarker(p.p,{radius:p.x?7:10,color:"#fff",weight:2,fillColor:p.x?"#C8553D":"#1E6FD9",fillOpacity:1}).addTo(layer).bindTooltip(p.t)
-    .bindPopup(`<b>${p.t}</b><br>${p.g||"Aeroporto"}${p.x?"":`<br><a href="#" data-sc="${p.id}">Apri la scheda</a>`}<br><a href="https://www.google.com/maps/search/?api=1&query=${p.p[0]},${p.p[1]}" target="_blank" rel="noopener">Apri in Maps</a>`));
+    .bindPopup(`<b>${p.t}</b><br>${isaG(p.id,p.g)||"Aeroporto"}${p.x?"":`<br><a href="#" data-sc="${p.id}">Apri la scheda</a>`}<br><a href="https://www.google.com/maps/search/?api=1&query=${p.p[0]},${p.p[1]}" target="_blank" rel="noopener">Apri in Maps</a>`));
   M.invalidateSize();M.fitBounds(L.latLngBounds(pts.map(p=>p.p)).pad(.2));
 });
 $("tab").addEventListener("click",e=>{if(e.target.dataset.t==="mappa")mostra()});
@@ -918,7 +958,7 @@ $("rf").onchange=async e=>{
   $("fsr").onclick=()=>setFs(16);
   ag();
 }
-const VER="29";$("ver").textContent=VER;
+const VER="30";$("ver").textContent=VER;
 $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
 {
   const el=$("s-album"),c=collection(db,"viaggi",CODE,"specie"),op=new Set(),MIL=[[5,"Esploratore"],[10,"Osservatore"],[20,"Naturalista"],[30,"Darwin"]];
