@@ -20,7 +20,7 @@ h1{margin:0;font-size:1.9rem;font-weight:700;letter-spacing:-.02em}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;font-size:.9rem}
 #stato{display:flex;align-items:center;gap:6px;color:#B9D0D3}
 #stato i{width:9px;height:9px;border-radius:50%;background:#7a8f94;display:inline-block}
-#stato.on i{background:#4FD08A}#stato.off i{background:var(--red)}
+#stato.on i{background:#4FD08A}#stato.off i{background:var(--red)}#stato.pend i{background:#E8B04B}
 main{max-width:720px;margin:0 auto;padding:8px 16px 40px}
 ol{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:64px 1fr;border-bottom:1px solid var(--line)}
@@ -209,7 +209,7 @@ select{width:100%;margin-top:3px;padding:9px 10px;border:1px solid var(--line);b
 <details><summary>Condividere con tua moglie</summary><ul>
 <li>Sul tuo telefono tocca il pulsante Codice in alto e copia il codice.</li>
 <li>Mandaglielo con un messaggio privato e non pubblicarlo.</li>
-<li>Sul suo telefono apri l'app, incolla il codice e lascia vuota la casella «Copia anche i dati già salvati finora»: vedrà gli stessi dati.</li>
+<li>Sul suo telefono apri l'app, incolla il codice e tocca Entra: vedrà gli stessi dati.</li>
 <li>Per cambiare codice usa lo stesso pulsante: i dati vecchi restano sotto il codice precedente.</li></ul></details>
 <details><summary>Usare l'app offline</summary><ul>
 <li>Apri l'app almeno una volta con la connessione e visita le schede che ti servono.</li>
@@ -219,8 +219,9 @@ select{width:100%;margin-top:3px;padding:9px 10px;border:1px solid var(--line);b
 <li>Dopo una modifica usa «Aggiorna app» in questa scheda e controlla il numero di versione.</li></ul></details>
 </div>
 <h2>Backup e stampa</h2>
-<p class="nota">Il backup è un file con tutti i dati dell'app, utile come copia di sicurezza. La stampa produce l'itinerario su carta o in PDF.</p>
+<p class="nota">Il backup è un file con tutti i dati dell'app, utile come copia di sicurezza. Le foto della scheda Documenti si salvano in un file a parte, più pesante. «Ripristina» accetta entrambi i file. La stampa produce l'itinerario su carta o in PDF.</p>
 <p><button id="bk" type="button">Salva backup (file)</button></p>
+<p><button id="bkd" type="button">Salva backup dei documenti (file)</button></p>
 <p><button id="pr" type="button">Stampa l'itinerario</button></p>
 <p><button id="ics" type="button">Aggiungi al calendario (.ics)</button></p>
 <p><button id="rp" type="button">Ripristina da file di backup</button><input id="rf" type="file" accept=".json,application/json" hidden></p>
@@ -235,11 +236,19 @@ select{width:100%;margin-top:3px;padding:9px 10px;border:1px solid var(--line);b
 <div id="stampa"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,getDocs,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc as _setDoc,deleteDoc as _deleteDoc,onSnapshot,writeBatch as _writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp({apiKey:"AIzaSyDTzptxeE7uS4Cw-o0eCByhi7SErm6r0qM",authDomain:"galapagos-2027.firebaseapp.com",projectId:"galapagos-2027",storageBucket:"galapagos-2027.firebasestorage.app",messagingSenderId:"956902783176",appId:"1:956902783176:web:b91b5d0fd1833881844dfd"});
 const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager(),cacheSizeBytes:200*1024*1024})});
 const OK=/^[A-Za-z0-9_-]{16,60}$/;
+// Scritture in attesa di conferma dal server (offline restano in coda sul telefono)
+let inAttesa=0,offline=false;
+function aggStato(){const st=document.getElementById("stato");if(!st)return;
+  st.className=inAttesa?"pend":offline?"off":"on";
+  st.lastChild.textContent=inAttesa?(offline?`Offline: ${inAttesa} ${inAttesa===1?"modifica":"modifiche"} da inviare`:"Invio in corso…"):offline?"Offline: salvo sul telefono":"Sincronizzato"}
+const traccia=p=>{inAttesa++;aggStato();const f=()=>{inAttesa--;aggStato()};p.then(f,f);return p};
+const setDoc=(...a)=>traccia(_setDoc(...a)),deleteDoc=(...a)=>traccia(_deleteDoc(...a));
+const writeBatch=d=>{const b=_writeBatch(d),c=b.commit.bind(b);b.commit=()=>traccia(c());return b};
 let CODE="";try{CODE=localStorage.getItem("codice")||""}catch(e){}
 if(!OK.test(CODE)){
   if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
@@ -247,7 +256,6 @@ if(!OK.test(CODE)){
   G.innerHTML=`<div><h1>Codice del viaggio</h1><p>Protegge i vostri dati: chi non lo conosce non può leggerli né modificarli. Usate lo <b>stesso codice</b> sui due telefoni e non condividetelo con altri.</p>
 <input id="gc" placeholder="16 caratteri o più: lettere, numeri, - e _" autocapitalize="off" autocomplete="off" spellcheck="false">
 <p><button class="alt" id="gg" type="button">Genera un codice</button></p>
-<label><input type="checkbox" id="gm" style="width:auto;margin-right:8px">Copia anche i dati già salvati finora</label>
 <p id="ge" style="color:var(--red)"></p><button id="go" type="button">Entra</button></div>`;
   document.body.appendChild(G);
   const g=id=>document.getElementById(id);
@@ -256,13 +264,8 @@ if(!OK.test(CODE)){
     const v=g("gc").value.trim();
     if(!OK.test(v)){g("ge").textContent="Il codice deve avere almeno 16 caratteri: solo lettere, numeri, - e _.";return}
     g("go").disabled=true;g("ge").textContent="";
-    try{
-      if(g("gm").checked)for(const n of ["giorni","voli","alberghi","costi","checklist"]){
-        const q=await getDocs(collection(db,n));if(q.empty)continue;
-        const b=writeBatch(db);q.forEach(d=>b.set(doc(db,"viaggi",v,n,d.id),d.data()));await b.commit();
-      }
-      localStorage.setItem("codice",v);location.reload();
-    }catch(e){g("ge").textContent="Operazione non riuscita ("+(e.code||e.message)+"). Riprova.";g("go").disabled=false}
+    try{localStorage.setItem("codice",v);location.reload()}
+    catch(e){g("ge").textContent="Operazione non riuscita ("+(e.code||e.message)+"). Riprova.";g("go").disabled=false}
   };
   await new Promise(()=>{});
 }
@@ -328,8 +331,7 @@ $("lista").addEventListener("focusout",()=>setTimeout(()=>{if(sporco&&!$("lista"
 onSnapshot(col,{includeMetadataChanges:true},s=>{
   dati=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.id.localeCompare(b.id));STORE.giorni=dati;renderOggi();
   if($("lista").contains(document.activeElement)&&document.activeElement.matches("input:not([type=checkbox]),textarea"))sporco=true;else render();
-  const st=$("stato");st.className=s.metadata.fromCache?"off":"on";
-  st.lastChild.textContent=s.metadata.fromCache?"Offline: salvo sul telefono":"Sincronizzato";
+  offline=s.metadata.fromCache;aggStato();
 },e=>{$("lista").className="vuoto";$("lista").textContent="Errore di accesso ai dati: "+e.code});
 
 const fmt=d=>d?d.slice(8)+"/"+d.slice(5,7):"";
@@ -464,16 +466,20 @@ async function caricaStorico(){
   try{localStorage.setItem("storico",JSON.stringify(STO))}catch(e){}
   renderOggi();
 }
-const luogoGiorno=d=>{const a=(STORE.alberghi||[]).find(x=>x.checkin&&x.checkout&&x.checkin<=d&&d<x.checkout),t=((a&&a.localita)||"").toLowerCase();
-  if(/isabela|villamil/.test(t))return"i";if(/ayora|santa cruz|gal[aá]pagos/.test(t))return"g";if(a)return"q";
-  return d>="2027-04-27"&&d<="2027-04-30"?"g":"q"};
+const zonaLoc=t=>/isabela|villamil/i.test(t)?"i":/ayora|santa cruz|gal[aá]pagos|baltra/i.test(t)?"g":"q";
+// Luoghi del giorno: nei giorni di trasferimento sia quello che si lascia (check-out) sia quello d'arrivo
+const luoghiGiorno=d=>{const A=STORE.alberghi||[],z=[];
+  A.filter(x=>x.checkout===d&&x.checkin&&x.checkin<d).forEach(x=>z.push(zonaLoc(x.localita||"")));
+  A.filter(x=>x.checkin&&x.checkout&&x.checkin<=d&&d<x.checkout).forEach(x=>z.push(zonaLoc(x.localita||"")));
+  if(!z.length){if(d==="2027-04-27")z.push("q","g");else if(d==="2027-05-01")z.push("g","q");else z.push(d>"2027-04-27"&&d<"2027-05-01"?"g":"q")}
+  return [...new Set(z)]};
 function meteoHtml(d){
-  const k=luogoGiorno(d),M=METEO[k],p=WX[k],i=M?.daily?.time?.indexOf(d);
   let h="<h3>Meteo del giorno</h3>";
+  for(const k of luoghiGiorno(d)){const M=METEO[k],p=WX[k],i=M?.daily?.time?.indexOf(d);
   if(M&&i>=0){const D=M.daily;h+=`<p><b>${p.n}</b>: ${Math.round(D.temperature_2m_min[i])}–${Math.round(D.temperature_2m_max[i])} °C, ${wdesc(D.weather_code[i])}, pioggia ${D.precipitation_probability_max[i]??"?"}%</p>`}
   else{const S=STO[k]?.daily,j=S?.time?.indexOf("2026"+d.slice(4));
     if(S&&j>=0)h+=`<p>Nessuna previsione ancora disponibile. Riferimento dell'anno precedente (${d.slice(8)}/${d.slice(5,7)}/2026, ${p.n}): <b>${Math.round(S.temperature_2m_min[j])}–${Math.round(S.temperature_2m_max[j])} °C</b>, ${wdesc(S.weather_code[j])}, pioggia ${S.precipitation_sum[j]} mm. Non è una previsione.</p>`;
-    else h+=`<p class="m">Nessuna previsione disponibile per questa data. Luogo previsto: ${p.n}.</p>`}
+    else h+=`<p class="m">${p.n}: nessuna previsione disponibile per questa data.</p>`}}
   const ora=["q","g"].filter(x=>METEO[x]?.current).map(x=>`${WX[x].n} ${Math.round(METEO[x].current.temperature_2m)} °C, ${wdesc(METEO[x].current.weather_code)}`);
   if(ora.length)h+=`<p class="m">Adesso: ${ora.join(" · ")}</p>`;
   return h}
@@ -501,10 +507,14 @@ function chipBar(){
   const hoy=new Date().toLocaleDateString("sv-SE");let h='<div class="chips">';
   for(let d=P;d<=F;d=addG(d,1)){const x=new Date(d+"T12:00");h+=`<button type="button" class="chip ${d===giorno?"on":""} ${d===hoy?"hoy":""}" data-d="${d}"><small>${x.toLocaleDateString("it-IT",{weekday:"short"})}</small><b>${x.getDate()}</b></button>`}
   return h+"</div>"}
+// Ora locale → istante assoluto. Zone: r Italia, q Ecuador continentale, g Galápagos
+const OFS={r:m=>(m>=4&&m<=9)?2:1,q:()=>-5,g:()=>-6,i:()=>-6},
+epoch=(d,t,z)=>{const[y,mo,da]=d.split("-").map(Number),[h,mi]=(t||"00:00").split(":").map(Number);return Date.UTC(y,mo-1,da,h,mi)-OFS[z](mo)*36e5},
+zonaVolo=t=>/^\s*(roma|italia|fiumicino|fco)/i.test(t)?"r":/^\s*(baltra|puerto|gal|san crist)/i.test(t)?"g":"q",
+arrivoVolo=t=>{const x=String(t||"").split(/→|->/);return x.length>1?x[x.length-1]:""};
 function prossimoEvento(){
-  const OF={r:m=>(m>=4&&m<=9)?2:1,q:()=>-5,g:()=>-6},
-  ep=(d,t,z)=>{const[y,mo,da]=d.split("-").map(Number),[h,mi]=(t||"00:00").split(":").map(Number);return Date.UTC(y,mo-1,da,h,mi)-OF[z](mo)*36e5},ev=[];
-  (STORE.voli||[]).forEach(v=>{if(!v.data)return;const tr=v.tratta||"",z=/^(roma|italia)/i.test(tr)?"r":/^(baltra|puerto|gal)/i.test(tr)?"g":"q",ok=/^\d\d:\d\d$/.test(v.partenza||"");
+  const ep=epoch,ev=[];
+  (STORE.voli||[]).forEach(v=>{if(!v.data)return;const tr=v.tratta||"",z=zonaVolo(tr),ok=/^\d\d:\d\d$/.test(v.partenza||"");
     ev.push({t:ep(v.data,ok?v.partenza:"",z),i:"✈",n:tr||"Volo",d:v.data,h:ok?v.partenza:"",x:v.volo||"",g:!ok})});
   (STORE.alberghi||[]).forEach(a=>{const n=(a.nome||"Albergo")+(a.localita?" — "+a.localita:""),z=/ayora|santa cruz|isabela|villamil|gal[aá]pagos|baltra/i.test(a.localita||"")?"g":"q";
     if(a.checkin)ev.push({t:ep(a.checkin,"15:00",z),i:"🏨",n:"Check-in: "+n,d:a.checkin,g:true});
@@ -775,23 +785,23 @@ const inviaFile=async f=>{try{if(navigator.canShare?.({files:[f]})){await naviga
 $("ics").onclick=async()=>{
   const S=STORE,D=d=>d.replace(/-/g,""),nx=d=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+1);return x.toISOString().slice(0,10).replace(/-/g,"")},
   X=t=>String(t||"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n"),
-  st=new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z",out=[];
+  U=ms=>new Date(ms).toISOString().replace(/[-:]/g,"").slice(0,15)+"Z",st=U(Date.now()),out=[];
   const ev=(id,sum,desc,a)=>out.push("BEGIN:VEVENT","UID:"+id+"@galapagos2027","DTSTAMP:"+st,"SUMMARY:"+X(sum),...(desc?["DESCRIPTION:"+X(desc)]:[]),...a,"END:VEVENT");
   const tutto=(id,d,sum,desc)=>{if(d)ev(id,sum,desc,["DTSTART;VALUE=DATE:"+D(d),"DTEND;VALUE=DATE:"+nx(d)])};
   (S.giorni||[]).forEach(g=>tutto("g"+g.id,g.data,g.titolo,[g.attivita,g.alloggio&&"Alloggio: "+g.alloggio,g.trasporti&&"Trasporti: "+g.trasporti,g.note].filter(Boolean).join("\n")));
   (S.voli||[]).forEach(v=>{
     if(!v.data)return;
-    const t=/^\d\d:\d\d$/.test(v.partenza||"")?v.partenza.replace(":",""):null,tr=v.tratta||"",
-    tz=/^(roma|italia)/i.test(tr)?"Europe/Rome":/^(baltra|puerto|gal)/i.test(tr)?"Pacific/Galapagos":"America/Guayaquil",
+    const tr=v.tratta||"",ok=/^\d\d:\d\d$/.test(v.partenza||""),inizio=ok?epoch(v.data,v.partenza,zonaVolo(tr)):0;
+    let dur=60;if(ok&&/^\d\d:\d\d$/.test(v.arrivo||"")&&arrivoVolo(tr)){let f=epoch(v.data,v.arrivo,zonaVolo(arrivoVolo(tr)));while(f<=inizio)f+=864e5;dur=Math.round((f-inizio)/6e4)}
     d=[v.volo&&"Volo "+v.volo,(v.partenza||v.arrivo)&&`Orari locali: ${v.partenza||"?"} → ${v.arrivo||"?"}`,v.codice&&"Prenotazione: "+v.codice,v.note].filter(Boolean).join("\n");
-    if(t)ev("v"+v.id,"✈ "+(tr||"Volo"),d,[`DTSTART;TZID=${tz}:${D(v.data)}T${t}00`,"DURATION:PT1H","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Volo in partenza","TRIGGER:-PT4H","END:VALARM"]);
+    if(ok)ev("v"+v.id,"✈ "+(tr||"Volo"),d,["DTSTART:"+U(inizio),`DURATION:PT${Math.floor(dur/60)}H${dur%60}M`,"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Volo in partenza","TRIGGER:-PT4H","END:VALARM"]);
     else tutto("v"+v.id,v.data,"✈ "+(tr||"Volo"),d)});
   (S.alberghi||[]).forEach(a=>{const n=(a.nome||"Albergo")+(a.localita?" — "+a.localita:""),d=[a.indirizzo,a.codice&&"Prenotazione: "+a.codice,a.telefono&&"Tel: "+a.telefono].filter(Boolean).join("\n");
     tutto("ci"+a.id,a.checkin,"Check-in: "+n,d);tutto("co"+a.id,a.checkout,"Check-out: "+n,d)});
-  (S.prenotazioni||[]).forEach(p=>{if(!p.data)return;const t=/^\d\d:\d\d$/.test(p.ora||"")?p.ora.replace(":",""):null,
-    tz=p.data>="2027-04-27"&&p.data<="2027-05-01"&&!/quito/i.test((p.cosa||"")+" "+(p.ritrovo||""))?"Pacific/Galapagos":"America/Guayaquil",
+  (S.prenotazioni||[]).forEach(p=>{if(!p.data)return;const t=/^\d\d:\d\d$/.test(p.ora||""),
+    z=p.data>="2027-04-27"&&p.data<="2027-05-01"&&!/quito/i.test((p.cosa||"")+" "+(p.ritrovo||""))?"g":"q",
     d=[p.ritrovo&&"Ritrovo: "+p.ritrovo,p.operatore&&"Operatore: "+p.operatore,p.telefono&&"Tel: "+p.telefono,p.codice&&"Prenotazione: "+p.codice,p.pagamento,p.note].filter(Boolean).join("\n");
-    if(t)ev("p"+p.id,p.cosa||"Prenotazione",d,[`DTSTART;TZID=${tz}:${D(p.data)}T${t}00`,"DURATION:PT2H","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Ritrovo","TRIGGER:-PT1H","END:VALARM"]);
+    if(t)ev("p"+p.id,p.cosa||"Prenotazione",d,["DTSTART:"+U(epoch(p.data,p.ora,z)),"DURATION:PT2H","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Ritrovo","TRIGGER:-PT1H","END:VALARM"]);
     else tutto("p"+p.id,p.data,p.cosa||"Prenotazione",d)});
   await inviaFile(new File(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Galapagos 2027//IT\r\nCALSCALE:GREGORIAN\r\n"+out.join("\r\n")+"\r\nEND:VCALENDAR\r\n"],"galapagos-2027.ics",{type:"text/calendar"}));
 };
@@ -823,6 +833,8 @@ el.addEventListener("click",e=>{const b=e.target.closest("[data-vd]");if(!b)retu
     else if(a==="r"){const t=prompt("Nuovo titolo",d.titolo||"");if(t!==null){setDoc(doc(c,d.id),{titolo:t.trim()},{merge:true});v.querySelector("b").textContent=t.trim()||"Senza titolo"}}
     else if(a==="d"&&confirm("Eliminare questo documento da entrambi i telefoni?")){deleteDoc(doc(c,d.id));chiudi()}})});
 addEventListener("popstate",chiudi);
+$("bkd").onclick=async()=>{if(!dd.length){alert("Nessun documento da salvare.");return}
+  await inviaFile(new File([JSON.stringify({esportato:new Date().toISOString(),viaggio:"Galápagos 2027",documenti:dd})],"galapagos-2027-documenti.json",{type:"application/json"}))};
 onSnapshot(c,s=>{dd=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.titolo||"").localeCompare(b.titolo||""));draw()},e=>{$("dlist").innerHTML='<p class="vuoto">Errore di accesso ai dati: '+e.code+'</p>'});
 }
 const PRIM=["oggi","programma","luoghi","mappa","altro"];
@@ -836,10 +848,12 @@ $("rf").onchange=async e=>{
     COL.forEach(n=>(Array.isArray(J[n])?J[n]:[]).forEach(x=>{if(!x||!ID.test(x.id||""))return;const d={};for(const [k,v] of Object.entries(x))if(k!=="id"&&FK.test(k)&&["string","number","boolean"].includes(typeof v))d[k]=v;ops.push([n,x.id,d])}));
     if(J.luoghi&&typeof J.luoghi==="object")for(const [id,v] of Object.entries(J.luoghi))if(ID.test(id)&&typeof v==="string")ops.push(["luoghi",id,{note:v}]);
     if(J.specie&&typeof J.specie==="object")for(const [id,v] of Object.entries(J.specie))if(ID.test(id)&&v&&typeof v==="object")ops.push(["specie",id,{visto:!!v.visto,note:String(v.note||""),data:String(v.data||"")}]);
-    if(!ops.length){b.textContent="File non valido: nessun dato trovato";return}
-    if(!confirm(`Ripristinare ${ops.length} schede da questo file? Quelle con lo stesso identificativo saranno sostituite, le altre restano.`))return;
+    const DI=(Array.isArray(J.documenti)?J.documenti:[]).filter(x=>x&&ID.test(x.id||"")&&typeof x.img==="string"&&x.img.length<=1e6&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.img));
+    if(!ops.length&&!DI.length){b.textContent="File non valido: nessun dato trovato";return}
+    if(!confirm(`Ripristinare ${ops.length+DI.length} ${DI.length&&!ops.length?"documenti":"schede"} da questo file? Quelle con lo stesso identificativo saranno sostituite, le altre restano.`))return;
     for(let i=0;i<ops.length;i+=400){const w=writeBatch(db);ops.slice(i,i+400).forEach(([n,id,d])=>w.set(doc(db,"viaggi",CODE,n,id),d));await w.commit()}
-    b.textContent=`Ripristinate ${ops.length} schede ✓`;
+    DI.forEach(x=>setDoc(doc(db,"viaggi",CODE,"documenti",x.id),{titolo:String(x.titolo||""),cat:String(x.cat||"Altro"),img:x.img,creato:String(x.creato||"")}).catch(()=>{}));
+    b.textContent=`Ripristinate ${ops.length+DI.length} schede ✓`;
   }catch(x){b.textContent="Ripristino non riuscito: "+(x.code||x.message)}
   e.target.value="";
 };
@@ -854,7 +868,7 @@ $("rf").onchange=async e=>{
   $("fsr").onclick=()=>setFs(16);
   ag();
 }
-const VER="27";$("ver").textContent=VER;
+const VER="28";$("ver").textContent=VER;
 $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
 {
   const el=$("s-album"),c=collection(db,"viaggi",CODE,"specie"),op=new Set(),MIL=[[5,"Esploratore"],[10,"Osservatore"],[20,"Naturalista"],[30,"Darwin"]];
@@ -886,6 +900,11 @@ $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getR
 $("cod").onclick=()=>{const v=prompt("Codice del viaggio. Copialo per condividerlo, oppure incollane un altro per cambiare:",CODE);
   if(v&&v.trim()!==CODE){if(OK.test(v.trim())){localStorage.setItem("codice",v.trim());location.reload()}else alert("Codice non valido.")}};
 conto();
+{let ultimo=iso(new Date());
+const tick=()=>{conto();const h=iso(new Date());if(h===ultimo)return;
+  if(giorno===ultimo&&h>=P&&h<=F)giorno=h;ultimo=h;
+  if(!$("lista").contains(document.activeElement))render();renderOggi()};
+setInterval(tick,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()})}
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
 </script>
 </body>
