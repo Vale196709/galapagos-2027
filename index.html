@@ -429,7 +429,8 @@ const VOCIBASE=[
  ["b-mance","Mance","Mance (guide, equipaggi, autisti)",/\bmanc[ei]a?\b/i,{valuta:"USD",contanti:true}],
  ["b-souvenir","Extra e imprevisti","Souvenir e acquisti",/souvenir|acquist/i,{valuta:"USD"}],
  ["b-imprevisti","Extra e imprevisti","Margine per imprevisti",/imprevist|margine/i,{valuta:"EUR"}]];
-const vociMancanti=d=>VOCIBASE.filter(([id,,,re,,cond])=>(!cond||cond())&&!d.some(g=>g.id===id||re.test(g.voce||"")));
+const vociMancanti=d=>VOCIBASE.filter(([id,,,re,,cond])=>(!cond||cond())&&!d.some(g=>g.id===id||re.test(g.voce||""))),
+vociDaCompletare=d=>VOCIBASE.filter(([id,,,re,x,cond])=>(!cond||cond())&&x.stima!=null).map(v=>[v,d.find(g=>(g.id===v[0]||v[3].test(g.voce||""))&&!haSt(g)&&!haImp(g))]).filter(([,g])=>g);
 let cgOpen=false;
 const STATI=["Da definire","Da prenotare","Prenotato","Pagato"],stb=g=>g.stato&&g.stato!=="Da definire"?g.stato:"";
 const SEZ={
@@ -460,9 +461,9 @@ costi:{vuoto:"Nessuna spesa salvata.",nuovo:"Aggiungi spesa",
   cg={};cu.forEach(g=>{const k=g.data||"";cg[k]=(cg[k]||0)+valCosto(g)});
   const gal=Object.entries(cg).filter(([k])=>k>="2027-04-27"&&k<="2027-05-01").reduce((a,[,v])=>a+v,0),
   pg=Object.keys(cg).length?`<details data-cg ${cgOpen?"open":""} style="margin-top:6px"><summary style="font-weight:400;font-size:.9rem">Contanti in dollari, giorno per giorno</summary>${Object.keys(cg).sort((a,b)=>(a||"~").localeCompare(b||"~")).map(k=>`<span>${k?fmt(k):"Senza data"}: <b>${f(cg[k])} $</b></span>`).join("")}${gal?`<span>Per le Galápagos (27/4 – 1/5) servono <b>${f(gal)} $</b> in contanti: prelevali a Quito prima del volo, perché sulle isole gli sportelli possono essere vuoti.</span>`:""}</details>`:"",
-  nm=vociMancanti(d).length,
+  nm=vociMancanti(d).length+vociDaCompletare(d).length,
   cb=`<span>${r?`Cambio 1 € = ${r.toLocaleString("it-IT",{maximumFractionDigits:4})} $ (${CAMBIO.m?"inserito a mano":"BCE"}, ${fmt(CAMBIO.d)}/${(CAMBIO.d||"").slice(0,4)})`:"Cambio euro/dollaro non ancora disponibile"} <button type="button" class="lnk" style="color:var(--blue);border-color:var(--line)" data-cambio>Modifica</button></span>`;
-  return riepCosti(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
+  return riepCosti(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi o completa le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
  seed:[{voce:"Volo Quito → Baltra",importo:129,note:"Avianca AV1688, circa 129 €. Da confermare se per persona."},{voce:"Voli Roma ⇄ Quito"},{voce:"Volo Baltra → Quito"},{voce:"Alberghi"},{voce:"Escursione Seymour Norte"},{voce:"Escursione Bartolomé"},{voce:"Tassa d'ingresso Parco Galápagos"},{voce:"Trasferimenti e traghetti"}]},
 checklist:{vuoto:"Nessuna voce salvata.",nuovo:"Aggiungi voce",
  campi:[["voce","Voce","text"],["fatto","Fatto","chk"],["note","Note","area"]],
@@ -513,7 +514,8 @@ $("s-costi").addEventListener("click",e=>{if(!e.target.closest("[data-cambio]"))
 $("s-costi").addEventListener("toggle",e=>{if(e.target.hasAttribute?.("data-cg"))cgOpen=e.target.open},true);
 $("s-costi").addEventListener("toggle",e=>{const k=e.target.dataset?.rc;if(k!=null)e.target.open?rcOpen.add(k):rcOpen.delete(k)},true);
 $("s-costi").addEventListener("click",async e=>{const b=e.target.closest("[data-vmanc]");if(!b)return;
-  const C=STORE.costi||[],col=collection(db,"viaggi",CODE,"costi"),w=writeBatch(db),m=vociMancanti(C);if(!m.length)return;
+  const C=STORE.costi||[],col=collection(db,"viaggi",CODE,"costi"),w=writeBatch(db),m=vociMancanti(C),dc=vociDaCompletare(C);if(!m.length&&!dc.length)return;
+  for(const [[,cat,,,x],g] of dc)w.set(doc(col,g.id),{stima:x.stima,valuta:x.valuta,...(g.data?{}:{data:x.data}),...(g.categoria?{}:{categoria:cat}),...(x.contanti&&!g.pagato?{contanti:true}:{}),...((g.note||"").trim()?{}:{note:x.note})},{merge:true});
   for(const [id,cat,voce,re,x] of m){const g=C.find(y=>y.id===id);w.set(doc(col,id),{voce,categoria:cat,stima:"",importo:"",valuta:"USD",data:"",pagato:false,contanti:false,note:"",...x},{merge:true})}
   b.disabled=true;try{await w.commit()}catch(x){alert("Non riuscito: "+(x.code||x.message));b.disabled=false}});
 caricaCambio();
@@ -1001,7 +1003,7 @@ $("rf").onchange=async e=>{
   $("fsr").onclick=()=>setFs(16);
   ag();
 }
-const VER="31";$("ver").textContent=VER;
+const VER="32";$("ver").textContent=VER;
 $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
 {
   const el=$("s-album"),c=collection(db,"viaggi",CODE,"specie"),op=new Set(),MIL=[[5,"Esploratore"],[10,"Osservatore"],[20,"Naturalista"],[30,"Darwin"]];
