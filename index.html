@@ -49,6 +49,7 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:var(--blue)}
 [hidden]{display:none!important}
 nav{overflow-x:auto}nav button{font-size:.8rem;padding:12px 4px;white-space:nowrap}
 .riep{margin:14px 0 6px;font-size:.88rem}.riep .rh,.riep summary,.riep .rt{display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr;gap:6px;align-items:baseline}.riep .rh{color:var(--mute);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;padding:0 0 6px;border-bottom:2px solid var(--line)}.riep .rh span+span,.riep summary span+span,.riep .rt span+span{text-align:right}.riep details{padding:9px 0;border-left:0;border-bottom:1px solid var(--line)}.riep summary{font-weight:400}.riep .cn{font-weight:600}.riep .cn::before{content:"▸ ";color:var(--mute)}.riep details[open] .cn::before{content:"▾ "}.riep .cn small{display:block;font-weight:400;color:var(--red);font-size:.75rem}.riep ul{margin:6px 0 2px;padding-left:18px;color:var(--mute);font-size:.82rem}.riep .rt{font-weight:700;padding:10px 0 0}.riep h3{margin:0 0 8px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+.gm{overflow-x:auto;margin:14px 0 6px;-webkit-overflow-scrolling:touch}.gm h3{position:sticky;left:0;margin:0 0 8px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}.gm table{border-collapse:collapse;font-size:.8rem;white-space:nowrap}.gm th,.gm td{padding:6px 7px;border-bottom:1px solid var(--line);text-align:right}.gm th:first-child,.gm td:first-child{position:sticky;left:0;background:var(--bg,#fff);text-align:left;z-index:1;max-width:120px;white-space:normal}.gm thead th{vertical-align:bottom;font-weight:600}.gm thead small{display:block;font-weight:400;color:var(--mute);font-size:.7rem}.gm tfoot td{font-weight:700;border-bottom:0;border-top:2px solid var(--line)}.gm td.z{color:var(--line)}.gm .tc{background:rgba(0,0,0,.03)}
 .piede{font-weight:600;padding:14px 0 4px}.piede span{display:block;font-weight:400;color:var(--mute);font-size:.9rem}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:1rem}
 label.ck input{width:22px;height:22px;margin:0}
@@ -436,6 +437,23 @@ MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto",
 eurDi=g=>{const v=valCosto(g);return g.valuta==="USD"?(CAMBIO.r?v/CAMBIO.r:null):v},
 impTxt=g=>{const v=valCosto(g);if(!v)return"importo da inserire";const u=g.valuta==="USD"?" $":" €";return v.toLocaleString("it-IT",{maximumFractionDigits:0})+u+(!haImp(g)?" (stima)":"")};
 const ptOpen=new Set();
+const GG=["2027-04-23","2027-04-24","2027-04-25","2027-04-26","2027-04-27","2027-04-28","2027-04-29","2027-04-30","2027-05-01","2027-05-02","2027-05-03"],
+locDi=x=>({"2027-04-23":"Quito","2027-04-24":"Otavalo","2027-04-25":"Quito","2027-04-26":"Quito","2027-04-27":"Santa Cruz","2027-04-28":"Santa Cruz","2027-04-29":ISA.attiva?"Isabela":"Santa Cruz","2027-04-30":"Santa Cruz","2027-05-01":"Quito","2027-05-02":"Volo","2027-05-03":"Roma"})[x],
+NOTTI_ID={"b-hotel-quito1":["2027-04-23","2027-04-24","2027-04-25","2027-04-26"],"b-hotel-quito2":["2027-05-01"],"isa-hotel":["2027-04-29"]},
+gArr=(d,n)=>{const i=GG.indexOf(d);return i<0?[]:GG.slice(i,i+n)},
+ripartiz=g=>{const c=catDi(g);
+  if(c==="Alberghi"){if(NOTTI_ID[g.id])return NOTTI_ID[g.id];
+    if(g.id==="b-hotel-ayora"||(/ayora|santa cruz/i.test(g.voce||"")&&!g.data))return ["2027-04-27","2027-04-28","2027-04-29","2027-04-30"].filter(x=>!(ISA.attiva&&x==="2027-04-29"));
+    const m=/(\d+)\s*nott/i.exec(g.voce||"");if(g.data&&m)return gArr(g.data,+m[1]);}
+  if(c==="Pasti e bevande"&&!g.data)return GG.slice(0,10);
+  return g.data&&GG.includes(g.data)?[g.data]:["pre"]};
+function griglia(d){const r=CAMBIO.r||1.08,eu=g=>{const v=valCosto(g);return g.valuta==="USD"?v/r:v},f=n=>n?Math.round(n).toLocaleString("it-IT"):"",
+  COLS=["pre",...GG],M=CAT.map(()=>Object.fromEntries(COLS.map(k=>[k,0])));let any=false;
+  d.forEach(g=>{const v=eu(g);if(!v)return;any=true;const L=ripartiz(g),q=v/L.length,ci=CAT.indexOf(catDi(g));L.forEach(k=>M[ci][k]+=q)});
+  if(!any)return"";
+  const rows=CAT.map((c,i)=>({c,v:M[i],t:COLS.reduce((a,k)=>a+M[i][k],0)})).filter(x=>x.t),
+   tot=k=>rows.reduce((a,x)=>a+x.v[k],0),T=rows.reduce((a,x)=>a+x.t,0);
+  return `<div class="gm"><h3>Costi giorno per giorno (in €)</h3><table><thead><tr><th>Categoria</th><th>Prima<small>o senza data</small></th>${GG.map(x=>`<th>${fmt(x)}<small>${locDi(x)}</small></th>`).join("")}<th class="tc">Totale</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${x.c}</td>${COLS.map(k=>`<td${x.v[k]?"":' class="z"'}>${f(x.v[k])||"·"}</td>`).join("")}<td class="tc">${f(x.t)}</td></tr>`).join("")}</tbody><tfoot><tr><td>Totale</td>${COLS.map(k=>`<td>${f(tot(k))||"–"}</td>`).join("")}<td class="tc">${f(T)}</td></tr></tfoot></table><p class="m" style="position:sticky;left:0;white-space:normal;margin:8px 0 0;color:var(--mute);font-size:.8rem;max-width:560px">Importo effettivo o, se manca, stimato; i dollari sono convertiti ${CAMBIO.r?"al cambio della scheda":"a un cambio indicativo di 1,08"}. Alberghi divisi per notte e pasti senza data divisi sui giorni del viaggio. Nella colonna «Prima» finiscono le spese senza data, come assicurazione ed eSIM. Scorri la tabella verso destra.</p></div>`}
 function pagTempo(d){const oggi=new Date().toLocaleDateString("sv-SE"),f=n=>Math.round(n).toLocaleString("it-IT"),G=new Map();
   d.filter(g=>!g.pagato).forEach(g=>{const e=entroDi(g),k=!e?"z":(e>="2027-04-23"&&e<="2027-05-03")?"v"+e:"m"+e.slice(0,7);if(!G.has(k))G.set(k,[]);G.get(k).push(g)});
   if(!G.size)return"";
@@ -481,7 +499,7 @@ costi:{vuoto:"Nessuna spesa salvata.",nuovo:"Aggiungi spesa",
   pg=Object.keys(cg).length?`<details data-cg ${cgOpen?"open":""} style="margin-top:6px"><summary style="font-weight:400;font-size:.9rem">Contanti in dollari, giorno per giorno</summary>${Object.keys(cg).sort((a,b)=>(a||"~").localeCompare(b||"~")).map(k=>`<span>${k?fmt(k):"Senza data"}: <b>${f(cg[k])} $</b></span>`).join("")}${gal?`<span>Per le Galápagos (27/4 – 1/5) servono <b>${f(gal)} $</b> in contanti: prelevali a Quito prima del volo, perché sulle isole gli sportelli possono essere vuoti.</span>`:""}</details>`:"",
   nm=vociMancanti(d).length+vociDaCompletare(d).length,
   cb=`<span>${r?`Cambio 1 € = ${r.toLocaleString("it-IT",{maximumFractionDigits:4})} $ (${CAMBIO.m?"inserito a mano":"BCE"}, ${fmt(CAMBIO.d)}/${(CAMBIO.d||"").slice(0,4)})`:"Cambio euro/dollaro non ancora disponibile"} <button type="button" class="lnk" style="color:var(--blue);border-color:var(--line)" data-cambio>Modifica</button></span>`;
-  renderPagPrep(d);return riepCosti(d)+pagTempo(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi o completa le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
+  renderPagPrep(d);return riepCosti(d)+griglia(d)+pagTempo(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi o completa le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
  seed:[{voce:"Volo Quito → Baltra",importo:129,note:"Avianca AV1688, circa 129 €. Da confermare se per persona."},{voce:"Voli Roma ⇄ Quito"},{voce:"Volo Baltra → Quito"},{voce:"Alberghi"},{voce:"Escursione Seymour Norte"},{voce:"Escursione Bartolomé"},{voce:"Tassa d'ingresso Parco Galápagos"},{voce:"Trasferimenti e traghetti"}]},
 checklist:{vuoto:"Nessuna voce salvata.",nuovo:"Aggiungi voce",
  campi:[["voce","Voce","text"],["fatto","Fatto","chk"],["note","Note","area"]],
@@ -1025,7 +1043,7 @@ $("rf").onchange=async e=>{
   $("fsr").onclick=()=>setFs(16);
   ag();
 }
-const VER="33";$("ver").textContent=VER;
+const VER="34";$("ver").textContent=VER;
 $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
 {
   const el=$("s-album"),c=collection(db,"viaggi",CODE,"specie"),op=new Set(),MIL=[[5,"Esploratore"],[10,"Osservatore"],[20,"Naturalista"],[30,"Darwin"]];
