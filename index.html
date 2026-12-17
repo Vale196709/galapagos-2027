@@ -484,7 +484,7 @@ alberghi:{k:"checkin",vuoto:"Nessun albergo salvato.",nuovo:"Aggiungi albergo",
  tit:g=>g.nome||"Albergo da inserire",
  riga:g=>[g.localita,(g.checkin||g.checkout)?`${fmt(g.checkin)||"?"} → ${fmt(g.checkout)||"?"}`:"",stb(g)].filter(Boolean).join(" · "),
  seed:[{localita:"Quito",checkin:"2027-04-23",checkout:"2027-04-27"},{localita:"Puerto Ayora (Santa Cruz)",checkin:"2027-04-27",checkout:"2027-05-01"},{localita:"Quito",checkin:"2027-05-01",checkout:"2027-05-02"}]},
-costi:{vuoto:"Nessuna spesa salvata.",nuovo:"Aggiungi spesa",
+costi:{vuoto:"Puoi anche aggiungere una spesa a mano.",nuovo:"Aggiungi spesa",
  campi:[["voce","Voce","text"],["categoria","Categoria",CAT,catDi],["stima","Importo stimato","num"],["importo","Importo effettivo","num"],["valuta","Valuta",["EUR","USD"]],["data","Data (giorno del viaggio)","date"],["entro","Da pagare entro","date",entroDi],["pagato","Già pagato","chk"],["contanti","Da pagare in contanti","chk"],["note","Note","area"]],
  ord:(a,b)=>CAT.indexOf(catDi(a))-CAT.indexOf(catDi(b))||(a.data||"~").localeCompare(b.data||"~")||a.id.localeCompare(b.id),
  tit:g=>g.voce||"Spesa da inserire",
@@ -499,8 +499,9 @@ costi:{vuoto:"Nessuna spesa salvata.",nuovo:"Aggiungi spesa",
   pg=Object.keys(cg).length?`<details data-cg ${cgOpen?"open":""} style="margin-top:6px"><summary style="font-weight:400;font-size:.9rem">Contanti in dollari, giorno per giorno</summary>${Object.keys(cg).sort((a,b)=>(a||"~").localeCompare(b||"~")).map(k=>`<span>${k?fmt(k):"Senza data"}: <b>${f(cg[k])} $</b></span>`).join("")}${gal?`<span>Per le Galápagos (27/4 – 1/5) servono <b>${f(gal)} $</b> in contanti: prelevali a Quito prima del volo, perché sulle isole gli sportelli possono essere vuoti.</span>`:""}</details>`:"",
   nm=vociMancanti(d).length+vociDaCompletare(d).length,
   cb=`<span>${r?`Cambio 1 € = ${r.toLocaleString("it-IT",{maximumFractionDigits:4})} $ (${CAMBIO.m?"inserito a mano":"BCE"}, ${fmt(CAMBIO.d)}/${(CAMBIO.d||"").slice(0,4)})`:"Cambio euro/dollaro non ancora disponibile"} <button type="button" class="lnk" style="color:var(--blue);border-color:var(--line)" data-cambio>Modifica</button></span>`;
-  renderPagPrep(d);return riepCosti(d)+griglia(d)+pagTempo(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi o completa le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
- seed:[{voce:"Volo Quito → Baltra",importo:129,note:"Avianca AV1688, circa 129 €. Da confermare se per persona."},{voce:"Voli Roma ⇄ Quito"},{voce:"Volo Baltra → Quito"},{voce:"Alberghi"},{voce:"Escursione Seymour Norte"},{voce:"Escursione Bartolomé"},{voce:"Tassa d'ingresso Parco Galápagos"},{voce:"Trasferimenti e traghetti"}]},
+  renderPagPrep(d);if(!d.length)return `<div class="riep"><h3>Costi del viaggio</h3><p style="margin:6px 0">Non c'è ancora nessuna spesa. Con il pulsante qui sotto l'app crea le ${nm} voci tipiche del vostro viaggio, divise per categoria (voli, alberghi, tasse, trasferimenti, escursioni, pasti, assicurazione…), con date e scadenze già impostate. Poi inserisci in ognuna l'importo stimato e, quando lo sai, quello effettivo.</p><p><button type="button" data-vmanc>Crea le voci di spesa del viaggio</button></p></div>`;
+  return (nm?`<p style="margin:14px 0 0"><button type="button" data-vmanc>Aggiungi o completa le voci mancanti (${nm})</button></p>`:"")+riepCosti(d)+griglia(d)+pagTempo(d)+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
+ seed:null},
 checklist:{vuoto:"Nessuna voce salvata.",nuovo:"Aggiungi voce",
  campi:[["voce","Voce","text"],["fatto","Fatto","chk"],["note","Note","area"]],
  tit:g=>(g.fatto?"✓ ":"○ ")+(g.voce||"Voce da inserire"),
@@ -562,7 +563,7 @@ for(const [nome,S] of Object.entries(SEZ)){
   const el=$(S.el||("s-"+nome)),c=collection(db,"viaggi",CODE,nome),op=new Set(),vuota=()=>Object.fromEntries(S.campi.map(f=>[f[0],f[2]==="chk"?false:""]));
   let dd=[],sp=false;
   const draw=()=>{
-    el.innerHTML=(S.piede?S.piede(dd):"")+(dd.length?dd.map(g=>`<details data-id="${g.id}" ${op.has(g.id)?"open":""}><summary>${esc(S.tit(g))}<span class="riga">${esc(S.riga(g))}</span></summary>${S.campi.map(f=>campoHtml(f,g)).join("")}${S.extra?S.extra(g):""}${S.azioni?S.azioni(g):""}<button class="del" data-del="${g.id}">Elimina</button></details>`).join(""):`<p class="vuoto">${S.vuoto}</p><p class="vuoto"><button data-seed>Carica dall'itinerario</button></p>`)+`<p><button data-add>${S.nuovo}</button></p>`;
+    el.innerHTML=(S.piede?S.piede(dd):"")+(dd.length?dd.map(g=>`<details data-id="${g.id}" ${op.has(g.id)?"open":""}><summary>${esc(S.tit(g))}<span class="riga">${esc(S.riga(g))}</span></summary>${S.campi.map(f=>campoHtml(f,g)).join("")}${S.extra?S.extra(g):""}${S.azioni?S.azioni(g):""}<button class="del" data-del="${g.id}">Elimina</button></details>`).join(""):`<p class="vuoto">${S.vuoto}</p>${S.seed?`<p class="vuoto"><button data-seed>Carica dall'itinerario</button></p>`:""}`)+`<p><button data-add>${S.nuovo}</button></p>`;
   };
   S.draw=draw;
   el.addEventListener("toggle",e=>{const id=e.target.dataset?.id;if(id)e.target.open?op.add(id):op.delete(id)},true);
@@ -1043,7 +1044,7 @@ $("rf").onchange=async e=>{
   $("fsr").onclick=()=>setFs(16);
   ag();
 }
-const VER="34";$("ver").textContent=VER;
+const VER="35";$("ver").textContent=VER;
 $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
 {
   const el=$("s-album"),c=collection(db,"viaggi",CODE,"specie"),op=new Set(),MIL=[[5,"Esploratore"],[10,"Osservatore"],[20,"Naturalista"],[30,"Darwin"]];
