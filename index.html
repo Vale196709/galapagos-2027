@@ -48,6 +48,7 @@ nav button[aria-selected=true]{color:#fff;border-bottom-color:var(--blue)}
 .sec p{margin:14px 0}
 [hidden]{display:none!important}
 nav{overflow-x:auto}nav button{font-size:.8rem;padding:12px 4px;white-space:nowrap}
+.riep{margin:14px 0 6px;font-size:.88rem}.riep .rh,.riep summary,.riep .rt{display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr;gap:6px;align-items:baseline}.riep .rh{color:var(--mute);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;padding:0 0 6px;border-bottom:2px solid var(--line)}.riep .rh span+span,.riep summary span+span,.riep .rt span+span{text-align:right}.riep details{padding:9px 0;border-left:0;border-bottom:1px solid var(--line)}.riep summary{font-weight:400}.riep .cn{font-weight:600}.riep .cn::before{content:"▸ ";color:var(--mute)}.riep details[open] .cn::before{content:"▾ "}.riep .cn small{display:block;font-weight:400;color:var(--red);font-size:.75rem}.riep ul{margin:6px 0 2px;padding-left:18px;color:var(--mute);font-size:.82rem}.riep .rt{font-weight:700;padding:10px 0 0}.riep h3{margin:0 0 8px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
 .piede{font-weight:600;padding:14px 0 4px}.piede span{display:block;font-weight:400;color:var(--mute);font-size:.9rem}
 label.ck{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:1rem}
 label.ck input{width:22px;height:22px;margin:0}
@@ -388,6 +389,47 @@ async function caricaCambio(){
   for(const u of ["https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD","https://api.frankfurter.app/latest?from=EUR&to=USD"]){
     try{const j=await (await fetch(u)).json(),r=j?.rates?.USD;if(r>0){Object.assign(CAMBIO,{r,d:j.date||oggi,agg:oggi});salvaCambio();return}}catch(e){}
   }}
+const CAT=["Voli intercontinentali","Voli interni","Alberghi","Tasse e ingressi","Trasferimenti","Escursioni","Pasti e bevande","Assicurazione","Telefono e denaro","Mance","Extra e imprevisti"],
+CATRE=[[0,/roma|madrid|ib ?138|intercont/i],[1,/\bvol[oi]\b|aereo|av ?16|la ?14/i],[2,/albergh|albergo|hotel|lodge|ostello|alloggi/i],[3,/tass[ae]|ingala|\btct\b|ingress|teleferi|mitad|chato|primicias|bigliett/i],[4,/taxi|transfer|trasfer|traghett|\bbus\b|itabaca|fiumicino|parcheggi|navetta/i],[5,/escurs|seymour|bartolom|otavalo|snorkel|\btour\b|tintoreras|isabela|\bgita/i],[6,/pasti|pranzo|cena|colazion|ristor|bevand|cibo|caff|supermerc|merenda/i],[7,/assicur/i],[8,/esim|\bsim\b|dati mobili|roaming|commission|preliev|cambio valuta/i],[9,/\bmanc[ei]a?\b/i]],
+catDi=g=>CAT.includes(g.categoria)?g.categoria:CAT[(CATRE.find(([,re])=>re.test(g.voce||""))||[10])[0]],
+haImp=g=>g.importo!==""&&g.importo!=null,haSt=g=>g.stima!==""&&g.stima!=null,
+valCosto=g=>haImp(g)?Number(g.importo)||0:haSt(g)?Number(g.stima)||0:0;
+const rcOpen=new Set();
+function riepCosti(d){const r=CAMBIO.r,f=n=>Math.round(n).toLocaleString("it-IT"),z=()=>({EUR:0,USD:0}),add=(o,g,v)=>{o[g.valuta==="USD"?"USD":"EUR"]+=v},
+  cell=o=>(!o.EUR&&!o.USD)?"–":r?`${f(o.EUR+o.USD/r)} €`:[o.EUR&&`${f(o.EUR)} €`,o.USD&&`${f(o.USD)} $`].filter(Boolean).join(" + "),
+  rows=CAT.map((c,i)=>{const v=d.filter(g=>catDi(g)===c),S=z(),E=z(),P=z();let n=0;
+    v.forEach(g=>{if(haSt(g))add(S,g,Number(g.stima)||0);else if(haImp(g))add(S,g,Number(g.importo)||0);if(haImp(g))add(E,g,Number(g.importo)||0);if(!g.pagato)add(P,g,valCosto(g));if(!haSt(g)&&!haImp(g))n++});
+    return {c,i,v,S,E,P,n}}),
+  T=k=>rows.reduce((o,x)=>({EUR:o.EUR+x[k].EUR,USD:o.USD+x[k].USD}),z()),
+  vv=g=>{const u=g.valuta==="USD"?" $":" €";return esc(g.voce||"Spesa")+": "+[haSt(g)?"stima "+g.stima+u:"",haImp(g)?"effettivo "+g.importo+u:"",!haSt(g)&&!haImp(g)?"senza importo":"",g.pagato?"pagato":""].filter(Boolean).join(" · ")};
+  return `<div class="riep"><h3>Riepilogo dei costi (2 persone)</h3><div class="rh"><span>Categoria</span><span>Stimato</span><span>Effettivo</span><span>Da pagare</span></div>${rows.map(x=>`<details data-rc="${x.i}" ${rcOpen.has(String(x.i))?"open":""}><summary><span class="cn">${x.c}${x.n?`<small>${x.n} senza importo</small>`:""}</span><span>${cell(x.S)}</span><span>${cell(x.E)}</span><span>${cell(x.P)}</span></summary>${x.v.length?`<ul>${x.v.map(g=>`<li>${vv(g)}</li>`).join("")}</ul>`:`<ul><li>Nessuna voce in questa categoria</li></ul>`}</details>`).join("")}<div class="rt"><span>Totale</span><span>${cell(T("S"))}</span><span>${cell(T("E"))}</span><span>${cell(T("P"))}</span></div><p class="m" style="margin:8px 0 0;color:var(--mute);font-size:.8rem">Stimato: il budget (se manca la stima conta l'importo effettivo). Effettivo: quanto avete speso o confermato. Da pagare: le voci non ancora pagate, all'importo effettivo o, se manca, a quello stimato.${r?"":" I dollari sono indicati a parte finché non è disponibile il cambio."}</p></div>`}
+const VOCIBASE=[
+ ["b-voli-int","Voli intercontinentali","Voli Roma ⇄ Quito via Madrid (2 persone)",/roma|madrid|ib ?138|intercont/i,{data:"2027-04-23",valuta:"EUR"}],
+ ["b-volo-andata","Voli interni","Volo Quito → Baltra (2 persone)",/quito\s*→\s*baltra|av ?1688/i,{data:"2027-04-27",valuta:"EUR",note:"Avianca AV1688, circa 129 €: verifica se il prezzo è per persona."}],
+ ["b-volo-ritorno","Voli interni","Volo Baltra → Quito (2 persone)",/baltra\s*→\s*quito/i,{data:"2027-05-01",valuta:"EUR"}],
+ ["b-hotel-quito1","Alberghi","Albergo a Quito (23–27 aprile, 4 notti)",/(albergo|hotel).*quito.*(23|4 notti|andata)/i,{data:"2027-04-23",valuta:"USD"}],
+ ["b-hotel-ayora","Alberghi","Albergo a Puerto Ayora (27 aprile – 1 maggio)",/(albergo|hotel).*(ayora|santa cruz)/i,{data:"2027-04-27",valuta:"USD"}],
+ ["b-hotel-quito2","Alberghi","Albergo a Quito (1–2 maggio, 1 notte)",/(albergo|hotel).*quito.*(1 notte|ritorno|maggio)/i,{data:"2027-05-01",valuta:"USD"}],
+ ["tassa-parco","Tasse e ingressi","Tassa d'ingresso Parco Nazionale Galápagos (2 persone)",/parco/i,{stima:400,valuta:"USD",data:"2027-04-27",contanti:true,note:"200 $ a persona, in contanti all'arrivo a Baltra. Importo in vigore dall'agosto 2024: ricontrollalo prima di partire."}],
+ ["carta-ingala","Tasse e ingressi","Carta INGALA (TCT) (2 persone)",/ingala|\btct\b|transit/i,{stima:40,valuta:"USD",data:"2027-04-27",contanti:true,note:"20 $ a persona, all'aeroporto di Quito prima del check-in del volo per Baltra. Ricontrolla l'importo prima di partire."}],
+ ["b-chato","Tasse e ingressi","Ingresso El Chato o Primicias (2 persone)",/chato|primicias/i,{data:"2027-04-27",valuta:"USD",contanti:true}],
+ ["b-teleferiqo","Tasse e ingressi","TelefériQo (2 persone)",/teleferi/i,{data:"2027-04-26",valuta:"USD"}],
+ ["b-mitad","Tasse e ingressi","Mitad del Mundo e Museo Intiñan (2 persone)",/mitad|intiñan|intinan/i,{data:"2027-04-26",valuta:"USD"}],
+ ["b-fco","Trasferimenti","Trasferimento casa ⇄ Fiumicino (andata e ritorno)",/fiumicino|\bfco\b|parcheggi/i,{data:"2027-04-23",valuta:"EUR",note:"Volo alle 07:35: valuta parcheggio, navetta o taxi."}],
+ ["b-taxi-quito","Trasferimenti","Taxi aeroporto di Quito ⇄ albergo (3 tratte)",/taxi.*quito|quito.*taxi|aeroporto di quito/i,{data:"2027-04-23",valuta:"USD"}],
+ ["b-baltra-ayora","Trasferimenti","Baltra ⇄ Puerto Ayora: bus, traghettino Itabaca e taxi (andata e ritorno)",/itabaca|baltra.*ayora|ayora.*baltra/i,{data:"2027-04-27",valuta:"USD",contanti:true}],
+ ["b-seymour","Escursioni","Escursione Seymour Norte (2 persone)",/seymour/i,{data:"2027-04-28",valuta:"USD",note:"Prezzi indicativi 230–380 $ a persona."}],
+ ["b-bartolome","Escursioni","Escursione Bartolomé (2 persone)",/bartolom/i,{data:"2027-04-29",valuta:"USD",note:"Prezzi indicativi 245–380 $ a persona."},()=>!ISA.attiva],
+ ["b-tintoreras","Escursioni","Escursione Las Tintoreras a Isabela (2 persone)",/tintoreras/i,{data:"2027-04-29",valuta:"USD"},()=>!!ISA.attiva],
+ ["b-otavalo","Escursioni","Escursione a Otavalo (2 persone)",/otavalo/i,{data:"2027-04-24",valuta:"USD"}],
+ ["b-pasti","Pasti e bevande","Pasti e bevande (stima per tutto il viaggio)",/pasti|ristor|cibo|bevand/i,{valuta:"USD"}],
+ ["b-assicurazione","Assicurazione","Assicurazione di viaggio e sanitaria (2 persone)",/assicur/i,{valuta:"EUR"}],
+ ["b-esim","Telefono e denaro","eSIM o dati mobili",/esim|\bsim\b|dati mobili|roaming/i,{valuta:"EUR"}],
+ ["b-commissioni","Telefono e denaro","Commissioni su prelievi e cambio",/commission|preliev/i,{valuta:"EUR"}],
+ ["b-mance","Mance","Mance (guide, equipaggi, autisti)",/\bmanc[ei]a?\b/i,{valuta:"USD",contanti:true}],
+ ["b-souvenir","Extra e imprevisti","Souvenir e acquisti",/souvenir|acquist/i,{valuta:"USD"}],
+ ["b-imprevisti","Extra e imprevisti","Margine per imprevisti",/imprevist|margine/i,{valuta:"EUR"}]];
+const vociMancanti=d=>VOCIBASE.filter(([id,,,re,,cond])=>(!cond||cond())&&!d.some(g=>g.id===id||re.test(g.voce||"")));
 let cgOpen=false;
 const STATI=["Da definire","Da prenotare","Prenotato","Pagato"],stb=g=>g.stato&&g.stato!=="Da definire"?g.stato:"";
 const SEZ={
@@ -406,19 +448,21 @@ alberghi:{k:"checkin",vuoto:"Nessun albergo salvato.",nuovo:"Aggiungi albergo",
  riga:g=>[g.localita,(g.checkin||g.checkout)?`${fmt(g.checkin)||"?"} → ${fmt(g.checkout)||"?"}`:"",stb(g)].filter(Boolean).join(" · "),
  seed:[{localita:"Quito",checkin:"2027-04-23",checkout:"2027-04-27"},{localita:"Puerto Ayora (Santa Cruz)",checkin:"2027-04-27",checkout:"2027-05-01"},{localita:"Quito",checkin:"2027-05-01",checkout:"2027-05-02"}]},
 costi:{vuoto:"Nessuna spesa salvata.",nuovo:"Aggiungi spesa",
- campi:[["voce","Voce","text"],["importo","Importo","num"],["valuta","Valuta",["EUR","USD"]],["data","Data","date"],["pagato","Già pagato","chk"],["contanti","Da pagare in contanti","chk"],["note","Note","area"]],
+ campi:[["voce","Voce","text"],["categoria","Categoria",CAT,catDi],["stima","Importo stimato","num"],["importo","Importo effettivo","num"],["valuta","Valuta",["EUR","USD"]],["data","Data","date"],["pagato","Già pagato","chk"],["contanti","Da pagare in contanti","chk"],["note","Note","area"]],
+ ord:(a,b)=>CAT.indexOf(catDi(a))-CAT.indexOf(catDi(b))||(a.data||"~").localeCompare(b.data||"~")||a.id.localeCompare(b.id),
  tit:g=>g.voce||"Spesa da inserire",
- riga:g=>(g.importo===""||g.importo==null)?"Importo da inserire":`${g.importo} ${g.valuta==="USD"?"$":"€"}`+(g.valuta==="USD"&&CAMBIO.r?` (≈ ${(Number(g.importo)/CAMBIO.r).toLocaleString("it-IT",{maximumFractionDigits:0})} €)`:"")+(g.pagato?" · pagato":g.contanti?" · contanti":""),
- piede:d=>{const f=n=>n.toLocaleString("it-IT",{maximumFractionDigits:2}),sm=fn=>{const r={EUR:0,USD:0};d.forEach(g=>{if(fn(g))r[g.valuta==="USD"?"USD":"EUR"]+=Number(g.importo)||0});return r},
+ riga:g=>{const v=g.valuta==="USD"?"$":"€",e=x=>`${x} ${v}`+(g.valuta==="USD"&&CAMBIO.r?` (≈ ${(Number(x)/CAMBIO.r).toLocaleString("it-IT",{maximumFractionDigits:0})} €)`:"");
+  return [catDi(g),haSt(g)?"stima "+e(g.stima):"",haImp(g)?"effettivo "+e(g.importo):"",!haSt(g)&&!haImp(g)?"Importo da inserire":"",g.pagato?"pagato":g.contanti?"contanti":""].filter(Boolean).join(" · ")},
+ piede:d=>{const f=n=>n.toLocaleString("it-IT",{maximumFractionDigits:2}),sm=fn=>{const r={EUR:0,USD:0};d.forEach(g=>{if(fn(g))r[g.valuta==="USD"?"USD":"EUR"]+=valCosto(g)});return r},
   fm=r=>[r.EUR&&`${f(r.EUR)} €`,r.USD&&`${f(r.USD)} $`].filter(Boolean).join(" + ")||"0 €",T=sm(()=>true),P=sm(g=>g.pagato),R={EUR:T.EUR-P.EUR,USD:T.USD-P.USD};
   const r=CAMBIO.r,eu=x=>x.EUR+(r?x.USD/r:0),fe=x=>r&&x.USD?` <span style="display:inline;color:var(--mute);font-weight:400">≈ ${f(Math.round(eu(x)))} € in tutto</span>`:"",
-  ct=d.filter(g=>g.contanti&&!g.pagato&&g.valuta==="USD").reduce((a,g)=>a+(Number(g.importo)||0),0),
-  cg={};d.filter(g=>g.contanti&&!g.pagato&&g.valuta==="USD").forEach(g=>{const k=g.data||"";cg[k]=(cg[k]||0)+(Number(g.importo)||0)});
+  cu=d.filter(g=>g.contanti&&!g.pagato&&g.valuta==="USD"),ct=cu.reduce((a,g)=>a+valCosto(g),0),
+  cg={};cu.forEach(g=>{const k=g.data||"";cg[k]=(cg[k]||0)+valCosto(g)});
   const gal=Object.entries(cg).filter(([k])=>k>="2027-04-27"&&k<="2027-05-01").reduce((a,[,v])=>a+v,0),
   pg=Object.keys(cg).length?`<details data-cg ${cgOpen?"open":""} style="margin-top:6px"><summary style="font-weight:400;font-size:.9rem">Contanti in dollari, giorno per giorno</summary>${Object.keys(cg).sort((a,b)=>(a||"~").localeCompare(b||"~")).map(k=>`<span>${k?fmt(k):"Senza data"}: <b>${f(cg[k])} $</b></span>`).join("")}${gal?`<span>Per le Galápagos (27/4 – 1/5) servono <b>${f(gal)} $</b> in contanti: prelevali a Quito prima del volo, perché sulle isole gli sportelli possono essere vuoti.</span>`:""}</details>`:"",
-  manca=[/parco/i,/ingala|tct|transit/i].some(re=>!d.some(g=>re.test(g.voce||"")&&g.importo!==""&&g.importo!=null)),
+  nm=vociMancanti(d).length,
   cb=`<span>${r?`Cambio 1 € = ${r.toLocaleString("it-IT",{maximumFractionDigits:4})} $ (${CAMBIO.m?"inserito a mano":"BCE"}, ${fmt(CAMBIO.d)}/${(CAMBIO.d||"").slice(0,4)})`:"Cambio euro/dollaro non ancora disponibile"} <button type="button" class="lnk" style="color:var(--blue);border-color:var(--line)" data-cambio>Modifica</button></span>`;
-  return d.length?`<div class="piede">Totale ${fm(T)}${fe(T)}<span>Pagato ${fm(P)} · Da pagare ${fm(R)}${r&&R.USD?` (≈ ${f(Math.round(eu(R)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}${manca?`<p style="margin:10px 0 0"><button type="button" data-contbase>Aggiungi tassa del Parco e carta INGALA</button></p>`:""}</div>`:""},
+  return riepCosti(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
  seed:[{voce:"Volo Quito → Baltra",importo:129,note:"Avianca AV1688, circa 129 €. Da confermare se per persona."},{voce:"Voli Roma ⇄ Quito"},{voce:"Volo Baltra → Quito"},{voce:"Alberghi"},{voce:"Escursione Seymour Norte"},{voce:"Escursione Bartolomé"},{voce:"Tassa d'ingresso Parco Galápagos"},{voce:"Trasferimenti e traghetti"}]},
 checklist:{vuoto:"Nessuna voce salvata.",nuovo:"Aggiungi voce",
  campi:[["voce","Voce","text"],["fatto","Fatto","chk"],["note","Note","area"]],
@@ -467,15 +511,14 @@ $("s-costi").addEventListener("click",e=>{if(!e.target.closest("[data-cambio]"))
   const v=prompt("Quanti dollari vale 1 euro? Lascia vuoto per tornare al cambio automatico della BCE.",CAMBIO.r?String(CAMBIO.r).replace(".",","):"");if(v===null)return;
   const n=parseFloat(v.replace(",","."));if(v.trim()===""){delete CAMBIO.m;delete CAMBIO.agg;caricaCambio();salvaCambio()}else if(n>0.5&&n<2){Object.assign(CAMBIO,{r:n,m:1,d:new Date().toLocaleDateString("sv-SE")});salvaCambio()}else alert("Valore non valido: inserisci ad esempio 1,08.")});
 $("s-costi").addEventListener("toggle",e=>{if(e.target.hasAttribute?.("data-cg"))cgOpen=e.target.open},true);
-$("s-costi").addEventListener("click",async e=>{if(!e.target.closest("[data-contbase]"))return;
-  const C=STORE.costi||[],col=collection(db,"viaggi",CODE,"costi"),w=writeBatch(db);let n=0;
-  for(const [re,id,x] of [[/parco/i,"tassa-parco",{voce:"Tassa d'ingresso Parco Nazionale Galápagos (2 persone)",importo:400,valuta:"USD",data:"2027-04-27",pagato:false,contanti:true,note:"200 $ a persona, in contanti all'arrivo a Baltra. Importo in vigore dall'agosto 2024: ricontrollalo prima di partire."}],
-    [/ingala|tct|transit/i,"carta-ingala",{voce:"Carta INGALA (TCT) (2 persone)",importo:40,valuta:"USD",data:"2027-04-27",pagato:false,contanti:true,note:"20 $ a persona, all'aeroporto di Quito prima del check-in del volo per Baltra. Ricontrolla l'importo prima di partire."}]]){
-    const g=C.find(y=>re.test(y.voce||""));if(g&&g.importo!==""&&g.importo!=null)continue;w.set(doc(col,g?g.id:id),x,{merge:true});n++}
-  if(n)try{await w.commit()}catch(x){alert("Non riuscito: "+(x.code||x.message))}});
+$("s-costi").addEventListener("toggle",e=>{const k=e.target.dataset?.rc;if(k!=null)e.target.open?rcOpen.add(k):rcOpen.delete(k)},true);
+$("s-costi").addEventListener("click",async e=>{const b=e.target.closest("[data-vmanc]");if(!b)return;
+  const C=STORE.costi||[],col=collection(db,"viaggi",CODE,"costi"),w=writeBatch(db),m=vociMancanti(C);if(!m.length)return;
+  for(const [id,cat,voce,re,x] of m){const g=C.find(y=>y.id===id);w.set(doc(col,id),{voce,categoria:cat,stima:"",importo:"",valuta:"USD",data:"",pagato:false,contanti:false,note:"",...x},{merge:true})}
+  b.disabled=true;try{await w.commit()}catch(x){alert("Non riuscito: "+(x.code||x.message));b.disabled=false}});
 caricaCambio();
 const VAL=["Passaporto e copie dei documenti (anche in digitale)", "Assicurazione di viaggio con numero di assistenza", "Contanti in dollari USA, in banconote piccole", "Pile o felpa per la sera", "Giacca antipioggia", "Scarpe comode per le salite a 2.850 m", "Costume e abiti leggeri, meglio con maniche lunghe", "Cappello e occhiali da sole", "Scarpe da acqua e scarpe da trekking leggere", "Crema solare adatta alla vita marina", "Maschera e boccaglio", "Custodia stagna per il telefono", "Torcia o frontale", "Borraccia riutilizzabile", "Adattatore per prese americane (tipo A/B)", "Power bank", "Farmaci personali e kit di primo soccorso", "Pastiglie contro il mal di mare", "Repellente per insetti"];
-const campoHtml=([k,l,t],g)=>Array.isArray(t)?`<label>${l}<select data-k="${k}">${t.map(o=>`<option ${(g[k]||t[0])===o?"selected":""}>${o}</option>`).join("")}</select></label>`:t==="chk"?`<label class="ck"><input type="checkbox" data-k="${k}" ${g[k]?"checked":""}> ${l}</label>`:t==="num"?`<label>${l}<input type="number" inputmode="decimal" step="any" data-k="${k}" value="${g[k]??""}"></label>`:t==="area"?`<label>${l}<textarea data-k="${k}">${esc(g[k])}</textarea></label>`:`<label>${l}<input type="${t}" data-k="${k}" value="${esc(g[k])}"></label>`;
+const campoHtml=([k,l,t,df],g)=>Array.isArray(t)?`<label>${l}<select data-k="${k}">${t.map(o=>`<option ${(g[k]||(df?df(g):t[0]))===o?"selected":""}>${o}</option>`).join("")}</select></label>`:t==="chk"?`<label class="ck"><input type="checkbox" data-k="${k}" ${g[k]?"checked":""}> ${l}</label>`:t==="num"?`<label>${l}<input type="number" inputmode="decimal" step="any" data-k="${k}" value="${g[k]??""}"></label>`:t==="area"?`<label>${l}<textarea data-k="${k}">${esc(g[k])}</textarea></label>`:`<label>${l}<input type="${t}" data-k="${k}" value="${esc(g[k])}"></label>`;
 for(const [nome,S] of Object.entries(SEZ)){
   const el=$(S.el||("s-"+nome)),c=collection(db,"viaggi",CODE,nome),op=new Set(),vuota=()=>Object.fromEntries(S.campi.map(f=>[f[0],f[2]==="chk"?false:""]));
   let dd=[],sp=false;
@@ -493,7 +536,7 @@ for(const [nome,S] of Object.entries(SEZ)){
   });
   el.addEventListener("focusout",()=>setTimeout(()=>{if(sp&&!el.contains(document.activeElement)){sp=false;draw()}},50));
   onSnapshot(c,s=>{
-    dd=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>S.k?(a[S.k]||"~").localeCompare(b[S.k]||"~"):a.id.localeCompare(b.id));STORE[nome]=dd;renderOggi();
+    dd=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>S.ord?S.ord(a,b):S.k?(a[S.k]||"~").localeCompare(b[S.k]||"~"):a.id.localeCompare(b.id));STORE[nome]=dd;renderOggi();
     if(el.contains(document.activeElement)&&document.activeElement.matches("input,textarea"))sp=true;else draw();
   },e=>{el.innerHTML='<p class="vuoto">Errore di accesso ai dati: '+e.code+'</p>'});
 }
@@ -958,7 +1001,7 @@ $("rf").onchange=async e=>{
   $("fsr").onclick=()=>setFs(16);
   ag();
 }
-const VER="30";$("ver").textContent=VER;
+const VER="31";$("ver").textContent=VER;
 $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
 {
   const el=$("s-album"),c=collection(db,"viaggi",CODE,"specie"),op=new Set(),MIL=[[5,"Esploratore"],[10,"Osservatore"],[20,"Naturalista"],[30,"Darwin"]];
