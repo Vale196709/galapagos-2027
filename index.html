@@ -135,7 +135,8 @@ select{width:100%;margin-top:3px;padding:9px 10px;border:1px solid var(--line);b
 <section id="s-prepara" hidden>
 <h2>Scadenze di prenotazione</h2><p class="nota">Date consigliate, modificabili: spesso le escursioni si prenotano anche sul posto, ma in alta stagione i posti possono finire.</p>
 <div id="s-scadenze" class="sec"></div>
-<p><button id="icss" type="button">Aggiungi le scadenze al calendario (.ics)</button></p><p class="nota">Ogni scadenza non ancora fatta diventa un evento nel calendario del telefono, con due promemoria: tre giorni prima e il giorno stesso alle 9.</p>
+<h2>Pagamenti prima della partenza</h2><p class="nota">Dalla scheda Costi: le voci non ancora pagate, con la loro scadenza. Si aggiornano da sole.</p><div id="pag-prep" class="sec"></div>
+<p><button id="icss" type="button">Aggiungi le scadenze al calendario (.ics)</button></p><p class="nota">Ogni scadenza non ancora fatta, compresi i pagamenti prima della partenza, diventa un evento nel calendario del telefono, con due promemoria: tre giorni prima e il giorno stesso alle 9.</p>
 <h2>Clima e valigia</h2>
 <div class="sec">
 <details><summary>Clima ad aprile-maggio</summary><ul>
@@ -429,6 +430,23 @@ const VOCIBASE=[
  ["b-mance","Mance","Mance (guide, equipaggi, autisti)",/\bmanc[ei]a?\b/i,{valuta:"USD",contanti:true}],
  ["b-souvenir","Extra e imprevisti","Souvenir e acquisti",/souvenir|acquist/i,{valuta:"USD"}],
  ["b-imprevisti","Extra e imprevisti","Margine per imprevisti",/imprevist|margine/i,{valuta:"EUR"}]];
+const ENTRO_CAT={"Voli intercontinentali":"2027-01-31","Alberghi":"2027-01-31","Voli interni":"2027-02-28","Escursioni":"2027-02-28","Assicurazione":"2027-03-15","Telefono e denaro":"2027-04-20"},
+entroDi=g=>g.entro||(!g.contanti&&ENTRO_CAT[catDi(g)])||g.data||"",
+MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"],
+eurDi=g=>{const v=valCosto(g);return g.valuta==="USD"?(CAMBIO.r?v/CAMBIO.r:null):v},
+impTxt=g=>{const v=valCosto(g);if(!v)return"importo da inserire";const u=g.valuta==="USD"?" $":" €";return v.toLocaleString("it-IT",{maximumFractionDigits:0})+u+(!haImp(g)?" (stima)":"")};
+const ptOpen=new Set();
+function pagTempo(d){const oggi=new Date().toLocaleDateString("sv-SE"),f=n=>Math.round(n).toLocaleString("it-IT"),G=new Map();
+  d.filter(g=>!g.pagato).forEach(g=>{const e=entroDi(g),k=!e?"z":(e>="2027-04-23"&&e<="2027-05-03")?"v"+e:"m"+e.slice(0,7);if(!G.has(k))G.set(k,[]);G.get(k).push(g)});
+  if(!G.size)return"";
+  const lab=k=>k==="z"?"Senza scadenza":k[0]==="v"?"Viaggio, "+fmt(k.slice(1)):MESI[+k.slice(6,8)-1].replace(/^./,c=>c.toUpperCase())+" "+k.slice(1,5),
+   ks=[...G.keys()].sort((a,b)=>a==="z"?1:b==="z"?-1:a.slice(1).localeCompare(b.slice(1)));
+  return `<div class="riep"><h3>Pagamenti nel tempo</h3>${ks.map(k=>{const L=G.get(k).sort((a,b)=>entroDi(a).localeCompare(entroDi(b))),E=L.reduce((a,g)=>a+(eurDi(g)||0),0),U=L.some(g=>g.valuta==="USD"&&!CAMBIO.r)?L.filter(g=>g.valuta==="USD").reduce((a,g)=>a+valCosto(g),0):0,
+    sc=L.filter(g=>entroDi(g)&&entroDi(g)<oggi).length,nz=L.filter(g=>!valCosto(g)).length;
+    return `<details data-pt="${k}" ${ptOpen.has(k)?"open":""}><summary style="grid-template-columns:1.7fr 1fr"><span class="cn">${lab(k)}${sc?`<small>${sc} scadut${sc>1?"e":"a"}</small>`:""}</span><span>${E||U?[E&&f(E)+" €",U&&f(U)+" $"].filter(Boolean).join(" + "):"–"}${nz?`<br><span style="font-size:.75rem;color:var(--mute)">${nz} senza importo</span>`:""}</span></summary><ul>${L.map(g=>{const e=entroDi(g),late=e&&e<oggi;return `<li${late?' style="color:var(--red)"':""}>${e&&k[0]!=="v"?fmt(e)+" · ":""}${esc(g.voce||"Spesa")}: ${impTxt(g)}${g.contanti?" · contanti":""}${late?" · scaduta":""}</li>`}).join("")}</ul></details>`}).join("")}<p class="m" style="margin:8px 0 0;color:var(--mute);font-size:.8rem">Solo le voci non ancora pagate. Le scadenze sono proposte per categoria (le voci in contanti vanno al giorno della spesa): cambiale nel campo "Da pagare entro" di ogni voce.</p></div>`}
+function renderPagPrep(d){const el=$("pag-prep");if(!el)return;const oggi=new Date().toLocaleDateString("sv-SE"),
+  L=d.filter(g=>!g.pagato&&entroDi(g)&&entroDi(g)<"2027-04-23").sort((a,b)=>entroDi(a).localeCompare(entroDi(b)));
+  el.innerHTML=L.length?`<ul style="list-style:none;margin:0;padding:0">${L.map(g=>{const e=entroDi(g),late=e<oggi;return `<li style="display:block;padding:10px 0;border-bottom:1px solid var(--line)${late?";color:var(--red)":""}"><b>${fmt(e)}/${e.slice(0,4)}</b> · ${esc(g.voce||"Spesa")}<span class="riga">${impTxt(g)}${late?" · scaduta":""}</span></li>`}).join("")}</ul><p><button type="button" data-go2="costi">Apri la scheda Costi</button></p>`:'<p class="vuoto">Nessun pagamento da fare prima della partenza.</p>'}
 const vociMancanti=d=>VOCIBASE.filter(([id,,,re,,cond])=>(!cond||cond())&&!d.some(g=>g.id===id||re.test(g.voce||""))),
 vociDaCompletare=d=>VOCIBASE.filter(([id,,,re,x,cond])=>(!cond||cond())&&x.stima!=null).map(v=>[v,d.find(g=>(g.id===v[0]||v[3].test(g.voce||""))&&!haSt(g)&&!haImp(g))]).filter(([,g])=>g);
 let cgOpen=false;
@@ -449,7 +467,7 @@ alberghi:{k:"checkin",vuoto:"Nessun albergo salvato.",nuovo:"Aggiungi albergo",
  riga:g=>[g.localita,(g.checkin||g.checkout)?`${fmt(g.checkin)||"?"} → ${fmt(g.checkout)||"?"}`:"",stb(g)].filter(Boolean).join(" · "),
  seed:[{localita:"Quito",checkin:"2027-04-23",checkout:"2027-04-27"},{localita:"Puerto Ayora (Santa Cruz)",checkin:"2027-04-27",checkout:"2027-05-01"},{localita:"Quito",checkin:"2027-05-01",checkout:"2027-05-02"}]},
 costi:{vuoto:"Nessuna spesa salvata.",nuovo:"Aggiungi spesa",
- campi:[["voce","Voce","text"],["categoria","Categoria",CAT,catDi],["stima","Importo stimato","num"],["importo","Importo effettivo","num"],["valuta","Valuta",["EUR","USD"]],["data","Data","date"],["pagato","Già pagato","chk"],["contanti","Da pagare in contanti","chk"],["note","Note","area"]],
+ campi:[["voce","Voce","text"],["categoria","Categoria",CAT,catDi],["stima","Importo stimato","num"],["importo","Importo effettivo","num"],["valuta","Valuta",["EUR","USD"]],["data","Data (giorno del viaggio)","date"],["entro","Da pagare entro","date",entroDi],["pagato","Già pagato","chk"],["contanti","Da pagare in contanti","chk"],["note","Note","area"]],
  ord:(a,b)=>CAT.indexOf(catDi(a))-CAT.indexOf(catDi(b))||(a.data||"~").localeCompare(b.data||"~")||a.id.localeCompare(b.id),
  tit:g=>g.voce||"Spesa da inserire",
  riga:g=>{const v=g.valuta==="USD"?"$":"€",e=x=>`${x} ${v}`+(g.valuta==="USD"&&CAMBIO.r?` (≈ ${(Number(x)/CAMBIO.r).toLocaleString("it-IT",{maximumFractionDigits:0})} €)`:"");
@@ -463,7 +481,7 @@ costi:{vuoto:"Nessuna spesa salvata.",nuovo:"Aggiungi spesa",
   pg=Object.keys(cg).length?`<details data-cg ${cgOpen?"open":""} style="margin-top:6px"><summary style="font-weight:400;font-size:.9rem">Contanti in dollari, giorno per giorno</summary>${Object.keys(cg).sort((a,b)=>(a||"~").localeCompare(b||"~")).map(k=>`<span>${k?fmt(k):"Senza data"}: <b>${f(cg[k])} $</b></span>`).join("")}${gal?`<span>Per le Galápagos (27/4 – 1/5) servono <b>${f(gal)} $</b> in contanti: prelevali a Quito prima del volo, perché sulle isole gli sportelli possono essere vuoti.</span>`:""}</details>`:"",
   nm=vociMancanti(d).length+vociDaCompletare(d).length,
   cb=`<span>${r?`Cambio 1 € = ${r.toLocaleString("it-IT",{maximumFractionDigits:4})} $ (${CAMBIO.m?"inserito a mano":"BCE"}, ${fmt(CAMBIO.d)}/${(CAMBIO.d||"").slice(0,4)})`:"Cambio euro/dollaro non ancora disponibile"} <button type="button" class="lnk" style="color:var(--blue);border-color:var(--line)" data-cambio>Modifica</button></span>`;
-  return riepCosti(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi o completa le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
+  renderPagPrep(d);return riepCosti(d)+pagTempo(d)+(nm?`<p style="margin:10px 0 0"><button type="button" data-vmanc>Aggiungi o completa le voci mancanti (${nm})</button></p>`:"")+(d.length?`<div class="piede">Da pagare ${fm(R)}${fe(R)}<span>Pagato ${fm(P)} · Totale previsto ${fm(T)}${r&&T.USD?` (≈ ${f(Math.round(eu(T)))} €)`:""}</span>${ct?`<span>Contanti in dollari da portare: <b>${f(ct)} $</b> (voci "da pagare in contanti" non ancora pagate)</span>`:""}${pg}${cb}</div><h3 style="margin:22px 0 4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)">Tutte le voci, per categoria</h3>`:"")},
  seed:[{voce:"Volo Quito → Baltra",importo:129,note:"Avianca AV1688, circa 129 €. Da confermare se per persona."},{voce:"Voli Roma ⇄ Quito"},{voce:"Volo Baltra → Quito"},{voce:"Alberghi"},{voce:"Escursione Seymour Norte"},{voce:"Escursione Bartolomé"},{voce:"Tassa d'ingresso Parco Galápagos"},{voce:"Trasferimenti e traghetti"}]},
 checklist:{vuoto:"Nessuna voce salvata.",nuovo:"Aggiungi voce",
  campi:[["voce","Voce","text"],["fatto","Fatto","chk"],["note","Note","area"]],
@@ -512,6 +530,7 @@ $("s-costi").addEventListener("click",e=>{if(!e.target.closest("[data-cambio]"))
   const v=prompt("Quanti dollari vale 1 euro? Lascia vuoto per tornare al cambio automatico della BCE.",CAMBIO.r?String(CAMBIO.r).replace(".",","):"");if(v===null)return;
   const n=parseFloat(v.replace(",","."));if(v.trim()===""){delete CAMBIO.m;delete CAMBIO.agg;caricaCambio();salvaCambio()}else if(n>0.5&&n<2){Object.assign(CAMBIO,{r:n,m:1,d:new Date().toLocaleDateString("sv-SE")});salvaCambio()}else alert("Valore non valido: inserisci ad esempio 1,08.")});
 $("s-costi").addEventListener("toggle",e=>{if(e.target.hasAttribute?.("data-cg"))cgOpen=e.target.open},true);
+$("s-costi").addEventListener("toggle",e=>{const p=e.target.dataset?.pt;if(p!=null)e.target.open?ptOpen.add(p):ptOpen.delete(p)},true);
 $("s-costi").addEventListener("toggle",e=>{const k=e.target.dataset?.rc;if(k!=null)e.target.open?rcOpen.add(k):rcOpen.delete(k)},true);
 $("s-costi").addEventListener("click",async e=>{const b=e.target.closest("[data-vmanc]");if(!b)return;
   const C=STORE.costi||[],col=collection(db,"viaggi",CODE,"costi"),w=writeBatch(db),m=vociMancanti(C),dc=vociDaCompletare(C);if(!m.length&&!dc.length)return;
@@ -520,7 +539,7 @@ $("s-costi").addEventListener("click",async e=>{const b=e.target.closest("[data-
   b.disabled=true;try{await w.commit()}catch(x){alert("Non riuscito: "+(x.code||x.message));b.disabled=false}});
 caricaCambio();
 const VAL=["Passaporto e copie dei documenti (anche in digitale)", "Assicurazione di viaggio con numero di assistenza", "Contanti in dollari USA, in banconote piccole", "Pile o felpa per la sera", "Giacca antipioggia", "Scarpe comode per le salite a 2.850 m", "Costume e abiti leggeri, meglio con maniche lunghe", "Cappello e occhiali da sole", "Scarpe da acqua e scarpe da trekking leggere", "Crema solare adatta alla vita marina", "Maschera e boccaglio", "Custodia stagna per il telefono", "Torcia o frontale", "Borraccia riutilizzabile", "Adattatore per prese americane (tipo A/B)", "Power bank", "Farmaci personali e kit di primo soccorso", "Pastiglie contro il mal di mare", "Repellente per insetti"];
-const campoHtml=([k,l,t,df],g)=>Array.isArray(t)?`<label>${l}<select data-k="${k}">${t.map(o=>`<option ${(g[k]||(df?df(g):t[0]))===o?"selected":""}>${o}</option>`).join("")}</select></label>`:t==="chk"?`<label class="ck"><input type="checkbox" data-k="${k}" ${g[k]?"checked":""}> ${l}</label>`:t==="num"?`<label>${l}<input type="number" inputmode="decimal" step="any" data-k="${k}" value="${g[k]??""}"></label>`:t==="area"?`<label>${l}<textarea data-k="${k}">${esc(g[k])}</textarea></label>`:`<label>${l}<input type="${t}" data-k="${k}" value="${esc(g[k])}"></label>`;
+const campoHtml=([k,l,t,df],g)=>Array.isArray(t)?`<label>${l}<select data-k="${k}">${t.map(o=>`<option ${(g[k]||(df?df(g):t[0]))===o?"selected":""}>${o}</option>`).join("")}</select></label>`:t==="chk"?`<label class="ck"><input type="checkbox" data-k="${k}" ${g[k]?"checked":""}> ${l}</label>`:t==="num"?`<label>${l}<input type="number" inputmode="decimal" step="any" data-k="${k}" value="${g[k]??""}"></label>`:t==="area"?`<label>${l}<textarea data-k="${k}">${esc(g[k])}</textarea></label>`:`<label>${l}<input type="${t}" data-k="${k}" value="${esc(g[k]||(df?df(g):""))}"></label>`;
 for(const [nome,S] of Object.entries(SEZ)){
   const el=$(S.el||("s-"+nome)),c=collection(db,"viaggi",CODE,nome),op=new Set(),vuota=()=>Object.fromEntries(S.campi.map(f=>[f[0],f[2]==="chk"?false:""]));
   let dd=[],sp=false;
@@ -914,6 +933,8 @@ const esportaIcs=async solo=>{
   // Scadenze non ancora fatte: promemoria 3 giorni prima e il giorno stesso alle 9
   (S.scadenze||[]).filter(x=>x.scadenza&&!x.fatto&&x.voce).forEach(x=>ev("s"+x.id,"⏰ "+x.voce,[x.note,"Quando è fatto, segnalo nell'app: Altro → Prepara → Scadenze."].filter(Boolean).join("\n"),
     ["DTSTART;VALUE=DATE:"+D(x.scadenza),"DTEND;VALUE=DATE:"+nx(x.scadenza),"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+X(x.voce),"TRIGGER:-P2DT15H","END:VALARM","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+X(x.voce),"TRIGGER:PT9H","END:VALARM"]));
+  (S.costi||[]).filter(g=>!g.pagato&&entroDi(g)&&entroDi(g)<"2027-04-23").forEach(g=>{const e=entroDi(g),t="💶 Pagare: "+(g.voce||"Spesa");ev("c"+g.id,t,[impTxt(g),g.note,"Quando è pagato, segnalo nell'app: Altro → Costi → Già pagato."].filter(Boolean).join("\n"),
+    ["DTSTART;VALUE=DATE:"+D(e),"DTEND;VALUE=DATE:"+nx(e),"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+X(t),"TRIGGER:-P2DT15H","END:VALARM","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+X(t),"TRIGGER:PT9H","END:VALARM"])});
   if(!out.length){alert(solo?"Nessuna scadenza da fare con una data.":"Nessun dato da esportare.");return}
   await inviaFile(new File(["BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Galapagos 2027//IT\r\nCALSCALE:GREGORIAN\r\n"+out.join("\r\n")+"\r\nEND:VCALENDAR\r\n"],"galapagos-2027"+(solo?"-scadenze":"")+".ics",{type:"text/calendar"}));
 };
@@ -972,6 +993,7 @@ onSnapshot(c,s=>{dd=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.titolo
 }
 const PRIM=["oggi","programma","luoghi","mappa","altro"];
 $("tab").addEventListener("click",e=>{const t=e.target.dataset.t;if(t&&!PRIM.includes(t))document.querySelector('#tab [data-t="altro"]').setAttribute("aria-selected","true")});
+$("s-prepara").addEventListener("click",e=>{const b=e.target.closest("[data-go2]");if(b)document.querySelector('#tab [data-t="'+b.dataset.go2+'"]').click()});
 $("s-altro").addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(b)document.querySelector('#tab [data-t="'+b.dataset.go+'"]').click()});
 $("rp").onclick=()=>$("rf").click();
 $("rf").onchange=async e=>{
@@ -1003,7 +1025,7 @@ $("rf").onchange=async e=>{
   $("fsr").onclick=()=>setFs(16);
   ag();
 }
-const VER="32";$("ver").textContent=VER;
+const VER="33";$("ver").textContent=VER;
 $("upd").onclick=async()=>{try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()};
 {
   const el=$("s-album"),c=collection(db,"viaggi",CODE,"specie"),op=new Set(),MIL=[[5,"Esploratore"],[10,"Osservatore"],[20,"Naturalista"],[30,"Darwin"]];
